@@ -34,7 +34,7 @@
 |                                                                                   |
 |  +------------------------+  +------------------------+  +---------------------+  |
 |  | NumPy Analytics Engine |  | Matplotlib Visualizer  |  |  Data Ingestion &   |  |
-|  | Stats, Est Reliability,|  | Strict Series Labels:  |  |  Validation Pipeline|  |
+|  | Stats, Heuristic Stab.,|  | Strict Series Labels:  |  |  Validation Pipeline|  |
 |  | Monthly Cost, Scenarios|  | Measured/Sched/Est/Syn |  |  Clean -> Normalize |  |
 |  +------------------------+  +------------------------+  +---------------------+  |
 +-----------------------------------------+-----------------------------------------+
@@ -59,7 +59,7 @@
    - **Constraint:** No client-side business calculation duplication; all authoritative journey scoring, fare lookups, and database mutations occur on the Python backend.
 2. **Streamlit Analytics Dashboard (`dashboard/`):**
    - **Technology:** Streamlit, NumPy, Matplotlib.
-   - **Responsibilities:** Interactive KPI summaries, estimated reliability analysis, peak vs. off-peak analytics, monthly commuter expenditure estimator, Matplotlib chart gallery (strictly separating measured, scheduled, headway-estimated, and synthetic series), interactive DSA educational demonstration viewer, and deterministic scenario simulation.
+   - **Responsibilities:** Interactive KPI summaries, Heuristic Journey Stability Indicator analysis (explicitly labeled heuristic/estimated), peak vs. off-peak analytics, monthly commuter expenditure estimator, Matplotlib chart gallery (strictly separating measured, scheduled, headway-estimated, and synthetic series), interactive DSA educational demonstration viewer, and deterministic scenario simulation.
 
 ### Layer 2: Academic Prototype HTTP/JSON Bridge (`src/routify/api/`)
 - **Technology:** Python standard library (`http.server.ThreadingHTTPServer`, `json`, `urllib.parse`, `http.cookies`, `mimetypes`).
@@ -84,7 +84,7 @@
     11. `CircularQueue` — educational fixed-capacity ring-buffer demonstration + unit tests.
     12. `BinarySearchTree` — educational unbalanced BST comparison vs. `AVLTree` + unit tests.
 - **`engine/`:** Deterministic multimodal journey builder (AMTS, BRTS, Metro, walking distance segments), duration/wait/transfer/fare calculators, configurable weighted preference scorer.
-- **`analytics/`:** NumPy vectorized computation of mean, median, standard deviation, estimated reliability indicator, monthly expense projections, peak vs. off-peak comparisons, and scenario simulation; Matplotlib figure generators.
+- **`analytics/`:** NumPy vectorized computation of mean, median, standard deviation, Heuristic Journey Stability Indicator, monthly expense projections, peak vs. off-peak comparisons, and scenario simulation; Matplotlib figure generators.
 - **`pipeline/`:** Data ingestion, schema validation, coordinate bounds checking, duplicate detection, and database loading.
 
 ### Layer 4: Persistence Layer (`database/`)
@@ -124,7 +124,11 @@ Python's standard-library `http.server` is used strictly as an **academic protot
 4. **Secure Session Handling:** Cryptographically random session IDs (`secrets.token_urlsafe(32)`) stored server-side or HMAC-signed, delivered via `HttpOnly` and `SameSite=Lax` (or `Strict`) cookies.
 5. **Session Expiration:** Enforce both idle timeout (e.g., `30 min`) and absolute maximum lifetime (e.g., `8 hours`) with server-side invalidation on logout.
 6. **Authentication Checks:** Every protected `/api/*` route validates an active, unexpired session before executing domain logic.
-7. **Authorization Checks:** Strict server-side RBAC enforcing `role == 'admin'` for `/api/admin/*` and ownership checks (`user_id == session.user_id`) for `/api/profile`, `/api/preferences`, `/api/history`, and `/api/favourites`.
+7. **Authorization Checks & Administrator Provisioning Policy:**
+   - **Public Registration:** `/api/auth/register` always creates a `commuter` account (`role = 'commuter'`), never accepts administrator role assignments from the browser or API request body, and rejects or ignores any client-supplied `role` field.
+   - **Initial Administrator:** Created strictly via a controlled local setup/database-seeding procedure (no public administrator-registration endpoint exists).
+   - **Subsequent Administrator Provisioning:** Only an authenticated existing administrator (`role == 'admin'`) can authorize another administrator account via an admin-only backend endpoint, with all authorization checks enforced server-side and every provisioning action recorded in `TransportAuditLog`.
+   - **RBAC & Ownership:** Strict server-side RBAC enforcing `role == 'admin'` for `/api/admin/*` and ownership checks (`user_id == session.user_id`) for `/api/profile`, `/api/preferences`, `/api/history`, and `/api/favourites`.
 8. **CSRF Considerations:** Validate `SameSite` cookie attributes plus a per-session CSRF token (`X-CSRF-Token` header) or strict `Origin`/`Referer` localhost verification on all state-changing `POST`/`PUT`/`DELETE` requests.
 9. **Input Validation:** Strict schema, type, enum, coordinate-bounds, and positive-number validation at API boundaries before touching domain or DB layers.
 10. **Request-Size Limits:** Enforce explicit `Content-Length` bounds (e.g., reject bodies `> 1 MB` with `413 Payload Too Large` and reject malformed/missing lengths on `POST`/`PUT`).

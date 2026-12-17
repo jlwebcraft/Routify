@@ -21,21 +21,21 @@
 Ahmedabad commuters currently rely on fragmented operator portals without a unified analytical tool to compare multimodal journeys across AMTS, BRTS, and Metro side-by-side. Routify computes and compares:
 
 - Total journey duration (scheduled ride time + walking + headway waiting)
-- First/last-mile and interchange walking distance (as a journey segment)
+- Walking distance within a journey and between connecting public transport stops
 - Deterministic headway-based waiting time
 - Number of transfers
 - Single-trip ticket expenses & monthly commuting expenditure
-- Composite route performance score & estimated reliability indicator
+- Composite route performance score & Heuristic Journey Stability Indicator *(heuristic/estimated, not live reliability)*
 - Peak vs. off-peak commuting patterns
 
-> **Analytical Honesty:** Routify uses deterministic schedule, headway, and geospatial calculations. Estimated durations, waiting times, and reliability indicators are never misrepresented as live GPS telemetry or machine-learning predictions, and measured, scheduled, headway-estimated, and synthetic series are always kept strictly separated.
+> **Analytical Honesty:** Routify uses deterministic schedule, headway, and geospatial calculations. Estimated durations, waiting times, and the Heuristic Journey Stability Indicator are derived from documented timetables and configurable assumptions—never misrepresented as live GPS telemetry, actual delay predictions, or empirical on-time performance. Measured, scheduled, headway-estimated, and synthetic series are always kept strictly separated.
 
 ---
 
-## 3. Target Audience & Roles
+## 3. Target Audience & Account Provisioning Policy
 
 - **Target Audience:** College students, young professionals, and daily commuters in Ahmedabad.
-- **Account Roles:** `commuter` and `admin` only (no mandatory `commuter_type` / employment / demographic profile categories). Commuters customize preference weights directly.
+- **Account Roles:** `commuter` and `admin` only (no mandatory `commuter_type` / employment / demographic profile categories). Public registration strictly creates `commuter` accounts only; the initial `admin` is provisioned via controlled local database seeding, and subsequent `admin` accounts can only be authorized by an existing authenticated `admin` with backend audit logging. Commuters customize preference weights directly.
 
 ---
 

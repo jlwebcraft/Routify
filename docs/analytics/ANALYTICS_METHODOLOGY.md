@@ -89,30 +89,36 @@ Routify strictly separates four distinct time/data categories across database st
 - **Classification:** Derived summary matching the input vector's `measurement_type`.
 - **Reproducible Test Case:** $\mathbf{x} = [30.0, 35.0, 40.0, 55.0]\text{ min}$ $\Rightarrow$ `mean = 40.00 min`, `median = 37.50 min`, `std(ddof=1) = 10.8012 min`. With $\bar{T}_{\text{peak}} = 44.0$, $\bar{T}_{\text{off-peak}} = 40.0$ $\Rightarrow$ $\Delta_{\text{peak}} = +4.00\text{ min}$ (`+10.0%`).
 
-### Metric 7: Estimated Reliability Indicator ($R_{\text{est}} \in [0, 100]$)
-- **Important Methodological Rule:** Routify does **not** assign arbitrary static reliability scores asserting that Metro is inherently more reliable than BRTS or AMTS without historical delay observations.
+### Metric 7: Heuristic Journey Stability Indicator ($H_{\text{stab}} \in [0, 100]$)
+- **Important Methodological Rule:** Routify does **not** assign arbitrary static reliability scores asserting that Metro is inherently more reliable than BRTS or AMTS, and **does not** claim that this indicator predicts actual delays or real-world on-time performance.
+- **Distinction from Empirical Reliability:** Because historical observed vehicle delay data is unavailable in Phase 0/1, this metric is a **Heuristic Journey Stability Indicator** computed from configurable design assumptions ($\alpha, \beta, \gamma, H_{\text{ref}}, H_{\text{fallback}}$)—**not** an empirically calibrated or statistically validated reliability measurement. Future empirical reliability analysis (Case B) remains separate and conditional on acquiring verified observed delay datasets.
 - **Mathematical Definition:**
-  - *Case A (Historical measured variance unavailable — current Phase 0/1 baseline):* Computed solely from structural schedule dispersion and transfer exposure as an **Estimated Reliability Indicator**:
-    $$R_{\text{est}}(J) = \text{clip}\left(100 - \alpha \cdot \text{Transfers}(J) - \beta \cdot \max\left(0,\; \bar{H}(J) - H_{\text{ref}}\right) - \gamma \cdot p_{\text{est}}(J),\; 0,\; 100\right)$$
-    where $\bar{H}(J)$ is mean segment headway (min), $H_{\text{ref}} = 10.0\text{ min}$, $\alpha = 10.0$ per transfer, $\beta = 1.0$ per minute above $H_{\text{ref}}$, and $\gamma = 5.0 \times (\text{fraction of segments with } \text{is\_estimated}=\text{true})$.
-  - *Case B (If verified observed delay data is supplied in future):* Computed from empirical on-time ratio / coefficient of variation ($100 \times (1 - \min(1, s_{\text{obs}} / \bar{T}_{\text{obs}}))$), tagged `measured`.
-- **Input Data Requirements:** Segment headways $H_s$, `Transfers(J)`, and `is_estimated` flags.
+  - Let $S_{\text{known}} = \{s \in S_{\text{transit}} \mid H_s \text{ is present}\}$ and $p_{\text{est}}(J) = \frac{|S_{\text{transit}}| - |S_{\text{known}}|}{|S_{\text{transit}}|}$ be the fraction of transit segments with missing or fallback-estimated headways.
+  - Define effective mean scheduled headway $\bar{H}_{\text{eff}}(J)$ strictly over **mean scheduled headway** (not variance/dispersion):
+    $$\bar{H}_{\text{eff}}(J) = \begin{cases} \dfrac{1}{|S_{\text{known}}|}\displaystyle\sum_{s \in S_{\text{known}}} H_s, & \text{if } |S_{\text{known}}| > 0 \\[8pt] H_{\text{fallback}}, & \text{if } |S_{\text{known}}| = 0 \text{ (all segment headways unavailable)} \end{cases}$$
+  - Compute the **Heuristic Journey Stability Indicator**:
+    $$H_{\text{stab}}(J) = \text{clip}\left(100 - \alpha \cdot \text{Transfers}(J) - \beta \cdot \max\left(0,\; \bar{H}_{\text{eff}}(J) - H_{\text{ref}}\right) - \gamma \cdot p_{\text{est}}(J),\; 0,\; 100\right)$$
+    with configurable design-assumption defaults: $H_{\text{ref}} = 10.0\text{ min}$, $H_{\text{fallback}} = 20.0\text{ min}$, $\alpha = 10.0$ per transfer, $\beta = 1.0$ per minute above $H_{\text{ref}}$, and $\gamma = 5.0$.
+  - *Separate Future Empirical Reliability (Conditional on Observed Data):* Only if verified historical delay observations are later obtained, compute $R_{\text{emp}} = 100 \times (1 - \min(1, s_{\text{obs}} / \bar{T}_{\text{obs}}))$ in a separate `measured` column—never blended with $H_{\text{stab}}$.
+- **Input Data Requirements:** Segment scheduled headways $H_s$ (when available), `Transfers(J)`, and `is_estimated` flags.
 - **Units:** Dimensionless index `[0, 100]`.
-- **Missing-Data Handling:** Missing headways trigger the uncertainty term $p_{\text{est}}(J) > 0$, transparently lowering $R_{\text{est}}$ rather than pretending certainty.
-- **Classification:** **Estimated** (`Estimated Reliability Indicator` — explicitly labeled with its headway/transfer assumptions).
-- **Reproducible Test Case:** 1 transfer, mean headway $\bar{H} = 15\text{ min}$, 0 estimated segments ($p_{\text{est}} = 0$) $\Rightarrow$ $R_{\text{est}} = 100 - 10(1) - 1(15 - 10) - 0 = \mathbf{85.00}$.
+- **Missing-Data Handling:** Partial missing headways exclude missing segments from $\bar{H}_{\text{eff}}(J)$ while increasing $p_{\text{est}}(J)$. When **all** segment headways are unavailable ($|S_{\text{known}}| = 0$), $\bar{H}_{\text{eff}}(J)$ uses the conservative $H_{\text{fallback}} = 20.0\text{ min}$, $p_{\text{est}}(J) = 1.0$, and the output is flagged `stability_basis = 'fallback_all_headways_missing'`.
+- **Classification & UI Labeling:** **Heuristic / Estimated** — UI and dashboard labels must display `Heuristic Journey Stability Indicator (Estimated — Not Live Reliability)`.
+- **Reproducible Test Cases:**
+  - *Case 1 (All headways available):* 1 transfer, $\bar{H}_{\text{eff}} = 15.0\text{ min}$, $p_{\text{est}} = 0$ $\Rightarrow$ $H_{\text{stab}} = 100 - 10(1) - 1(15 - 10) - 0 = \mathbf{85.00}$.
+  - *Case 2 (All segment headways unavailable):* 1 transfer, $|S_{\text{known}}| = 0$, $H_{\text{fallback}} = 20.0\text{ min}$, $p_{\text{est}} = 1.0$ $\Rightarrow$ $H_{\text{stab}} = 100 - 10(1) - 1(20 - 10) - 5(1.0) = \mathbf{75.00}$ (flagged `fallback_all_headways_missing`).
 
 ### Metric 8: Composite Multi-Criteria Route Performance Score ($S_{\text{perf}} \in [0, 100]$)
 - **Mathematical Definition:**
-  Across candidate routes $J_1, \dots, J_k$ for an origin–destination query, each metric $M \in \{T_{\text{total}}, C_{\text{trip}}, D_{\text{walk}}, \text{Transfers}, R_{\text{est}}\}$ is min-max normalized across the candidate set (handling $\max = \min$ cleanly as `0.0` normalized penalty):
-  $$\tilde{M}_i = \frac{M_i - \min_j M_j}{\max_j M_j - \min_j M_j} \quad (\text{cost criteria}), \qquad \tilde{R}_i = \frac{\max_j R_j - R_i}{\max_j R_j - \min_j R_j} \quad (\text{reliability penalty})$$
-  $$\text{Penalty}(J_i) = w_T \tilde{T}_i + w_C \tilde{C}_i + w_W \tilde{D}_{W,i} + w_X \tilde{X}_i + w_R \tilde{R}_i, \qquad S_{\text{perf}}(J_i) = 100 \cdot \left(1 - \text{Penalty}(J_i)\right)$$
-  with non-negative user preference weights normalized so $w_T + w_C + w_W + w_X + w_R = 1$.
+  Across candidate routes $J_1, \dots, J_k$ for an origin–destination query, each metric $M \in \{T_{\text{total}}, C_{\text{trip}}, D_{\text{walk}}, \text{Transfers}, H_{\text{stab}}\}$ is min-max normalized across the candidate set (handling $\max = \min$ cleanly as `0.0` normalized penalty):
+  $$\tilde{M}_i = \frac{M_i - \min_j M_j}{\max_j M_j - \min_j M_j} \quad (\text{cost criteria}), \qquad \tilde{H}_{S,i} = \frac{\max_j H_{\text{stab},j} - H_{\text{stab},i}}{\max_j H_{\text{stab},j} - \min_j H_{\text{stab},j}} \quad (\text{stability penalty})$$
+  $$\text{Penalty}(J_i) = w_T \tilde{T}_i + w_C \tilde{C}_i + w_W \tilde{D}_{W,i} + w_X \tilde{X}_i + w_S \tilde{H}_{S,i}, \qquad S_{\text{perf}}(J_i) = 100 \cdot \left(1 - \text{Penalty}(J_i)\right)$$
+  with non-negative user preference weights normalized so $w_T + w_C + w_W + w_X + w_S = 1$.
 - **Input Data Requirements:** Candidate route metrics + user preference weights.
 - **Units:** Dimensionless score `[0, 100]` (higher = better match to user preferences).
 - **Missing-Data Handling:** If candidate set size $k = 1$, normalized penalty is `0.0` and $S_{\text{perf}} = 100.0$.
 - **Classification:** **Estimated / Decision-Support Index**.
-- **Reproducible Test Case:** Two routes with $T = [30, 45]$, $C = [20, 10]$, equal walk/transfers/reliability, and weights $w_T = 0.6, w_C = 0.4, w_W=w_X=w_R=0$:
+- **Reproducible Test Case:** Two routes with $T = [30, 45]$, $C = [20, 10]$, equal walk/transfers/stability, and weights $w_T = 0.6, w_C = 0.4, w_W=w_X=w_S=0$:
   - Route 1: $\tilde{T}_1 = 0, \tilde{C}_1 = 1 \Rightarrow \text{Penalty}_1 = 0.4 \Rightarrow S_{\text{perf}} = \mathbf{60.0}$.
   - Route 2: $\tilde{T}_2 = 1, \tilde{C}_2 = 0 \Rightarrow \text{Penalty}_2 = 0.6 \Rightarrow S_{\text{perf}} = \mathbf{40.0}$.
 
@@ -121,7 +127,7 @@ Routify strictly separates four distinct time/data categories across database st
 ## 4. Scenario Simulation Design (Phase 9)
 
 All scenario comparisons use **preference-preset or operational-parameter perturbations** (never demographic user categories like `student`/`professional`):
-1. **Headway Sensitivity Scenario:** Perturb headway by $\pm \Delta\%$ and measure effect on $T_{\text{total}}$ and $R_{\text{est}}$.
+1. **Headway Sensitivity Scenario:** Perturb headway by $\pm \Delta\%$ and measure effect on $T_{\text{total}}$ and $H_{\text{stab}}$.
 2. **Smart Card / Tariff Scenario:** Compare standard cash vs. Smart Card/NCMC expenditure across configurable monthly trip counts (`10`–`30` days).
 3. **Preference Preset Comparison:** Compare ranking shifts across presets (`FASTEST`, `LOW_COST`, `MIN_TRANSFER`, `BALANCED`).
-4. **Transfer Walk Radius Scenario:** Compare reachable multimodal connections under walk radii (`300 m`, `500 m`, `800 m`)—strictly walking distance only.
+4. **Transfer Walk Radius Scenario:** Compare reachable multimodal connections under walk radii (`300 m`, `500 m`, `800 m`)—strictly journey walking distance only.

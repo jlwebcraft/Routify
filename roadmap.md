@@ -46,7 +46,7 @@
 - [x] `P00-T08`: Create `README.md` and `roadmap.md` covering Phases 0–14 with unique task identifiers, verification gates, and completion criteria.
 - [x] `P00-T09`: Verify all 13 documentation/configuration files exist, contain zero excluded features or unapproved stack items, and have unique `PXX-TXX` task IDs.
 - [x] `P00-T10`: Verify Git configuration (`main` branch, `origin` URL), confirm no credentials are staged, and prepare the verified Phase 0 commit for `origin/main`.
-- [x] `P00-T11`: Execute Phase 0 Final Audit: download and inspect actual `mdb-3131` / `croyla/amd-gtfs` GTFS contents, audit PTNA/Geofabrik/Overpass/AMTS/BRTS/GMRC availability strictly, remove unverified hardcoded Metro assumptions and `commuter_type` user categories, split DSA into engine-integrated vs. educational demos, document localhost HTTP prototype security controls, and formalize reproducible metric definitions with unbiased Estimated Reliability Indicators.
+- [x] `P00-T11`: Execute Phase 0 Final Audit: download and inspect actual `mdb-3131` / `croyla/amd-gtfs` GTFS contents, audit PTNA/Geofabrik/Overpass/AMTS/BRTS/GMRC availability strictly, remove unverified hardcoded Metro assumptions and `commuter_type` user categories, split DSA into engine-integrated vs. educational demos, document localhost HTTP prototype security and admin-provisioning controls, and formalize reproducible metric definitions with the Heuristic Journey Stability Indicator.
 
 ### Expected Files & Deliverables
 - `.gitignore`, `README.md`, `roadmap.md`
@@ -76,21 +76,22 @@ Follow strict collection priority: (1) official downloadable datasets, (2) verif
 - [ ] `P01-T01`: Create `data/raw/`, `data/external/`, `data/processed/`, `data/synthetic/`, and `data/exports/` directories with `.gitkeep` placeholders and `data/external/ATTRIBUTION.md` (ODbL v1.0).
 - [ ] `P01-T02`: Compare `croyla/amd-gtfs` `gtfs.zip` vs. `gtfs_compat.zip` (`mdb-3131`), isolate/exclude potentially obsolete `GTSL` routes from Ahmedabad scope, inspect BRTS GTFS Fares v2 (`fare_products.txt`, `fare_leg_rules.txt`), and document missing weekday/weekend `calendar.txt` splits in `docs/data/PHASE1_AUDIT_LOG.md`.
 - [ ] `P01-T03`: Cross-verify BRTS (`ahmedabadbrts.org` `/information/fare-chart/`, `/time-table/`, and pass PDFs) corridors, stations, operational timings, and fare slabs against `AJL` records in `mdb-3131`.
-- [ ] `P01-T04`: Inspect AMTS official portals (`amts.co.in` / `amdavadone.in`) from a standard local browser to resolve Phase 0 timeout/TLS verification uncertainty, transcribe verified AMTS fare slabs and trunk routes with effective dates, or document continued portal outage.
-- [ ] `P01-T05`: Inspect `https://www.gujaratmetrorail.com/ahmedabad/` and official GMRC timetables/maps/notices to transcribe **verified** current operational Metro corridors, operational sections, ordered station sequences, timetable variations, and current fare slabs (with revision effective dates) into `data/raw/manual/metro_manual_baseline.csv`.
-- [ ] `P01-T06`: Verify Overpass API `GET` recovery (from Phase 0 `502` error) or download Geofabrik `india-latest.osm.pbf` (`1.6 GB`) into `data/external/` (Git-ignored) and clip locally with `osmium` to Ahmedabad; extract transit stops, stations, and walking-network ways strictly for journey walking-distance calculation (note: PTNA Ahmedabad is `UNAVAILABLE`).
+- [ ] `P01-T04`: Inspect AMTS official portals (`amts.co.in` / `amdavadone.in`) from a standard local browser to resolve Phase 0 timeout/TLS verification uncertainty; **conditionally** create `data/raw/manual/amts_fares_manual.csv` only if sufficient official AMTS fare information is verified (never fabricate empty/placeholder CSVs—if unavailable, record source-access evidence in `docs/data/PHASE1_AUDIT_LOG.md`).
+- [ ] `P01-T05`: Inspect `https://www.gujaratmetrorail.com/ahmedabad/` and official GMRC timetables/maps/notices; **conditionally** create `data/raw/manual/metro_manual_baseline.csv` only when official GMRC corridors, sections, station sequences, timetable variations, and fare slabs are actually verified (if any remain unavailable, record source-access evidence in `docs/data/PHASE1_AUDIT_LOG.md` without fabricating data or claiming full Metro coverage).
+- [ ] `P01-T06`: Verify Overpass API `GET` recovery (from Phase 0 `502` error) or download Geofabrik `india-latest.osm.pbf` (`1.6 GB`) into `data/external/` (Git-ignored) and clip locally with `osmium` to Ahmedabad; extract transit stops, stations, and walking-network geometry strictly for journey walking-distance calculation (note: PTNA Ahmedabad is `UNAVAILABLE`).
 - [ ] `P01-T07`: Check OGD (`data.gov.in`) and IUDX (`iudx.org.in`) catalogs for any usable Ahmedabad transit resource groups and update `docs/data/DATA_SOURCE_REGISTER.md` accordingly.
 - [ ] `P01-T08`: Verify 10–15 key multimodal transfer hubs across AMTS, BRTS, and Metro using OSM geometry and manual checks, recording walking distances into `data/raw/manual/interchange_hubs.csv`.
-- [ ] `P01-T09`: Generate SHA-256 provenance manifest (`data/MANIFEST.json`) and initial `source_records.csv` documenting exact source URL, retrieval date, effective date, and license for every raw/external file.
+- [ ] `P01-T09`: Generate SHA-256 provenance manifest (`data/MANIFEST.json`), `source_records.csv`, and complete `docs/data/PHASE1_AUDIT_LOG.md` explicitly distinguishing **verified records**, **partially verified records**, and **unavailable information**.
 
 ### Expected Files & Deliverables
-- `data/raw/manual/metro_manual_baseline.csv`, `data/raw/manual/interchange_hubs.csv`, `data/raw/manual/amts_fares_manual.csv`
+- `data/raw/manual/interchange_hubs.csv`
+- **Conditional (only when corresponding official information is verified):** `data/raw/manual/metro_manual_baseline.csv`, `data/raw/manual/amts_fares_manual.csv`
 - `data/external/ATTRIBUTION.md`, clipped Ahmedabad OSM transit stops and walking-distance extract
-- `docs/data/PHASE1_AUDIT_LOG.md`, updated `docs/data/DATA_SOURCE_REGISTER.md`, `data/MANIFEST.json`
+- `docs/data/PHASE1_AUDIT_LOG.md` (with source-access evidence for any unavailable AMTS/GMRC items), updated `docs/data/DATA_SOURCE_REGISTER.md`, `data/MANIFEST.json`
 
 ### Verification Criteria
 - Every acquired dataset has an entry in `data/MANIFEST.json` with SHA-256 checksum and valid license note.
-- Metro baseline is manually verified against live official GMRC pages/PDFs with zero assumed numbers.
+- No fabricated or empty CSVs created; `PHASE1_AUDIT_LOG.md` clearly separates verified, partially verified, and unavailable sources, and Phase 1 does not claim complete Metro or AMTS coverage if official details remain unverified.
 - No large `.osm.pbf` or `.zip` raw archives tracked by Git (`git status` clean of ignored raw binaries).
 
 ### Completion Conditions
@@ -138,10 +139,10 @@ All `P02-T01` through `P02-T07` verified and passing automated data validation t
 ### Tasks
 - [ ] `P03-T01`: Verify local PostgreSQL / MySQL installation, lock the DBMS choice in `docs/TECH_STACK.md` and `.env.example`, and pin the minimal Python DB-API driver in `requirements.txt`.
 - [ ] `P03-T02`: Author formal ER diagram, functional dependency analysis, and 1NF -> 2NF -> 3NF -> BCNF decomposition documentation in `docs/database/NORMALIZATION_PROOF.md`.
-- [ ] `P03-T03`: Write DDL script `database/01_schema.sql` creating all 16 normalized tables (`Users` with `commuter`/`admin` role only—no `commuter_type`, `UserPreferences`, `SourceRecords`, `TransportOperators`, `TransportModes` without `base_reliability_score`, `TransportStops`, `TransportRoutes` with corridor/section/effective-date columns, `RouteStops`, `Timetables`, `FareRules`, `Journeys`, `JourneySegments`, `JourneyHistory`, `FavouriteRoutes`, `JourneyAnalytics` with `measurement_type` and `estimated_reliability_indicator`, `TransportAuditLog`) with PKs, FKs, UNIQUE, NOT NULL, and CHECK constraints.
+- [ ] `P03-T03`: Write DDL script `database/01_schema.sql` creating all 16 normalized tables (`Users` with `commuter`/`admin` role only—no `commuter_type`, `UserPreferences`, `SourceRecords`, `TransportOperators`, `TransportModes` without `base_reliability_score`, `TransportStops`, `TransportRoutes` with corridor/section/effective-date columns, `RouteStops`, `Timetables`, `FareRules`, `Journeys`, `JourneySegments`, `JourneyHistory`, `FavouriteRoutes`, `JourneyAnalytics` with `measurement_type` and `heuristic_stability_indicator`, `TransportAuditLog`) with PKs, FKs, UNIQUE, NOT NULL, and CHECK constraints.
 - [ ] `P03-T04`: Write `database/02_views_and_indexes.sql` implementing analytical views (`vw_route_summary`, `vw_multimodal_interchanges`, `vw_user_monthly_expenditure`, `vw_peak_vs_offpeak_metrics`) and composite B-Tree indexes with `EXPLAIN` benchmarks.
 - [ ] `P03-T05`: Write `database/03_procedures_functions_triggers.sql` implementing stored procedures (`sp_record_journey_with_segments`, `sp_save_favourite_route`), fare calculation function (`fn_calculate_fare`), and audit triggers on `TransportRoutes` and `FareRules`.
-- [ ] `P03-T06`: Write `database/04_rbac_and_transactions.sql` configuring least-privilege roles (`routify_commuter_role`, `routify_admin_role`, `routify_analytics_ro`) and demonstrating ACID `COMMIT`, `ROLLBACK`, and `SAVEPOINT` workflows.
+- [ ] `P03-T06`: Write `database/04_rbac_and_transactions.sql` and controlled local initial-admin seeding script (`database/seed_admin.py`) configuring least-privilege roles (`routify_commuter_role`, `routify_admin_role`, `routify_analytics_ro`) and demonstrating ACID `COMMIT`, `ROLLBACK`, and `SAVEPOINT` workflows.
 - [ ] `P03-T07`: Implement `src/routify/db/loader.py` to load `data/processed/` and `data/synthetic/` using parameterized queries inside explicit transactions.
 - [ ] `P03-T08`: Write and run `tests/test_database.py` verifying DDL, negative constraint rejections, CRUD, joins, subqueries, views, procedures, functions, triggers, and transaction rollback.
 
@@ -234,7 +235,7 @@ All `P05-T01` through `P05-T13` verified.
 - [ ] `P06-T01`: Implement `src/routify/engine/graph.py` constructing the multimodal transit graph (in-vehicle edges + `nearby_transfers` walking-distance edges) using Phase 5 Category A structures (`HashTable`, `PriorityQueue`, `Queue`, `Stack`).
 - [ ] `P06-T02`: Implement `src/routify/engine/calculators.py` for deterministic walking distance & duration ($4.5\text{ km/h}$ default), headway waiting time ($H/2$), transfer count, and mode-specific fare calculation (zone-pair, distance slab, station-count slab, verified Smart Card/NCMC discount).
 - [ ] `P06-T03`: Implement `src/routify/engine/planner.py` to generate top-$k$ distinct single-mode (AMTS-only, BRTS-only, Metro-only) and multimodal route alternatives between any origin and destination stop using `MinHeap`/`MaxHeap`.
-- [ ] `P06-T04`: Implement `src/routify/engine/scoring.py` for configurable preference-weighted route normalization, unbiased `Estimated Reliability Indicator` calculation, and recommendation ranking.
+- [ ] `P06-T04`: Implement `src/routify/engine/scoring.py` for configurable preference-weighted route normalization, `Heuristic Journey Stability Indicator` calculation (explicitly heuristic/estimated, handling missing/all-missing headways), and recommendation ranking.
 - [ ] `P06-T05`: Implement `src/routify/engine/directory.py` using `AVLTree` stop indexing for stop directory search, route-info lookup (AMTS/BRTS/Metro), and nearby multimodal connections within configurable radius.
 - [ ] `P06-T06`: Write and execute `tests/test_journey_engine.py` with hand-verified Ahmedabad corridor fixtures verifying duration, walk, wait, transfers, fares, and preference sensitivity.
 
@@ -253,17 +254,17 @@ All `P06-T01` through `P06-T06` verified.
 
 ## Phase 7 — NumPy Analytics Engine
 
-- **Objective:** Implement deterministic numerical and statistical analytics using NumPy in accordance with `docs/analytics/ANALYTICS_METHODOLOGY.md` (zero unnecessary ML models, reproducible test cases for every metric, unbiased Estimated Reliability Indicator, and strict separation of measured/scheduled/headway-estimated/synthetic data).
+- **Objective:** Implement deterministic numerical and statistical analytics using NumPy in accordance with `docs/analytics/ANALYTICS_METHODOLOGY.md` (zero unnecessary ML models, reproducible test cases for every metric, `Heuristic Journey Stability Indicator` clearly distinguished from empirical reliability, and strict separation of measured/scheduled/headway-estimated/synthetic data).
 - **Prerequisites:** Phase 6 complete.
 
 ### Analytics Methodology Summary
-Compute `np.mean`, `np.median`, `np.std`, peak vs. off-peak deltas, monthly commuting expenditure, transfer penalties, Estimated Reliability Indicator (headway-dispersion + transfer-exposure + uncertainty penalty, with zero hardcoded modal superiority), and composite performance scores strictly over homogeneous vectors tagged by `measurement_type`.
+Compute `np.mean`, `np.median`, `np.std`, peak vs. off-peak deltas, monthly commuting expenditure, transfer penalties, `Heuristic Journey Stability Indicator` (using mean scheduled headway, transfer count, and missing/all-missing headway fallback assumptions, with zero hardcoded modal superiority), and composite performance scores strictly over homogeneous vectors tagged by `measurement_type`.
 
 ### Tasks
 - [ ] `P07-T01`: Implement `src/routify/analytics/numpy_stats.py` computing mean, median, standard deviation (`ddof=1` for `n>1`, `0.0` for `n=1`), and percentile duration/cost/wait metrics while enforcing uniform `measurement_type` vectors.
 - [ ] `P07-T02`: Implement `src/routify/analytics/peak_comparison.py` comparing `PEAK` vs. `OFF_PEAK` scheduled duration and headway-estimated waiting deltas per corridor and mode.
 - [ ] `P07-T03`: Implement `src/routify/analytics/expenditure.py` calculating daily, weekly, and monthly commuting expenditure (standard ticket vs. Smart Card/NCMC across user-configured monthly days).
-- [ ] `P07-T04`: Implement `src/routify/analytics/reliability.py` computing the transparent **Estimated Reliability Indicator** (or empirical observed ratio if measured data exists) and composite performance scores without arbitrary modal bias.
+- [ ] `P07-T04`: Implement `src/routify/analytics/reliability.py` computing the **Heuristic Journey Stability Indicator** (explicitly assumption-based, never claiming delay prediction, with separate conditional empirical calculation only if verified `measured` delay data exists) and composite performance scores.
 - [ ] `P07-T05`: Implement `src/routify/analytics/simulator.py` supporting deterministic "what-if" parameter perturbations (headway reduction, walk radius, preference presets `FASTEST`/`LOW_COST`/`MIN_TRANSFER`/`BALANCED`) without mutating DB ground truth.
 - [ ] `P07-T06`: Write and run `tests/test_numpy_analytics.py` encoding every reproducible test case from `ANALYTICS_METHODOLOGY.md`, single-element edge cases (`n=1`), zero-`NaN` invariants, and data-type separation assertions.
 
@@ -289,7 +290,7 @@ All `P07-T01` through `P07-T06` verified.
 - [ ] `P08-T02`: Create journey breakdown stacked bar chart separating `Scheduled Ride`, `Headway-Estimated Wait`, and `Estimated Walk` components across route alternatives.
 - [ ] `P08-T03`: Create cost vs. duration Pareto scatter/tradeoff chart across AMTS, BRTS, Metro, and multimodal combinations with explicit basis subtitles.
 - [ ] `P08-T04`: Create peak vs. off-peak scheduled duration & headway-estimated waiting comparison grouped chart.
-- [ ] `P08-T05`: Create monthly expenditure comparison chart (Standard vs. Smart Card across configurable commute days) and Estimated Reliability Indicator distribution plot (never blending synthetic runs into scheduled series unlabeled).
+- [ ] `P08-T05`: Create monthly expenditure comparison chart (Standard vs. Smart Card across configurable commute days) and `Heuristic Journey Stability Indicator` distribution plot (explicitly labeled heuristic/estimated; never blending synthetic runs into scheduled series unlabeled).
 - [ ] `P08-T06`: Write `tests/test_visualizations.py` verifying every chart function returns a valid `matplotlib.figure.Figure`, enforces series labels, and exports non-empty PNG output.
 
 ### Expected Files & Deliverables
@@ -311,11 +312,11 @@ All `P08-T01` through `P08-T06` verified.
 
 ### Tasks
 - [ ] `P09-T01`: Create `dashboard/app.py` multi-view Streamlit layout with sidebar filters (origin/destination, mode filter, `PEAK`/`OFF_PEAK`, smart card toggle, explicit `data_origin` selector keeping synthetic isolated from scheduled/measured).
-- [ ] `P09-T02`: Implement Overview KPI & Mode Performance view (total stops, active routes/sections, mean/median scheduled duration, Estimated Reliability Indicators).
+- [ ] `P09-T02`: Implement Overview KPI & Mode Performance view (total stops, active routes/sections, mean/median scheduled duration, Heuristic Journey Stability Indicators).
 - [ ] `P09-T03`: Implement Multimodal Route Comparison & Matplotlib Chart Gallery view embedding Phase 8 figures with strict series separation.
 - [ ] `P09-T04`: Implement Peak vs. Off-Peak & Monthly Expenditure Analyzer view across preference presets (`FASTEST`, `LOW_COST`, `MIN_TRANSFER`, `BALANCED`) and configurable monthly trip counts (no demographic user segmentation).
 - [ ] `P09-T05`: Implement Interactive Scenario Simulator view (headway change %, walk radius, preference weights) AND Interactive Category B Data Structures Demonstration view (`CircularQueue`, `SinglyLinkedList`, `DoublyLinkedList`, `CircularLinkedList`, `BinarySearchTree` vs. `AVLTree`).
-- [ ] `P09-T06`: Add explicit analytical disclaimer banner explaining deterministic schedule/headway methodology, Estimated Reliability Indicator assumptions, and `data_origin` provenance badges.
+- [ ] `P09-T06`: Add explicit analytical disclaimer banner explaining deterministic schedule/headway methodology, `Heuristic Journey Stability Indicator` configurable design assumptions (not predicting live delays), and `data_origin` provenance badges.
 - [ ] `P09-T07`: Write and execute `tests/test_dashboard_smoke.py` verifying headless import, scenario callback execution, and DSA demo callbacks without runtime errors.
 
 ### Expected Files & Deliverables
@@ -338,7 +339,7 @@ All `P09-T01` through `P09-T07` verified.
 ### Tasks
 - [ ] `P10-T01`: Create shared Bootstrap 5 layout shell (`frontend/index.html`, `frontend/css/styles.css`) with navigation, role-aware header (`commuter`/`admin`), and responsive grid.
 - [ ] `P10-T02`: Implement authentication & profile pages (`frontend/login.html`, `frontend/register.html`, `frontend/profile.html`) with `full_name`, `email`, `password`, and custom journey preference weights only (zero `commuter_type` fields).
-- [ ] `P10-T03`: Implement Multimodal Journey Planner view (`frontend/planner.html`) with origin selection, destination selection, time-period toggle (`PEAK`/`OFF_PEAK`), smart-card checkbox, and route comparison cards/table (duration, walk distance, wait time, transfers, fare, Estimated Reliability Indicator, recommendation badge).
+- [ ] `P10-T03`: Implement Multimodal Journey Planner view (`frontend/planner.html`) with origin selection, destination selection, time-period toggle (`PEAK`/`OFF_PEAK`), smart-card checkbox, and route comparison cards/table (duration, walk distance, wait time, transfers, fare, `Heuristic Journey Stability Indicator (Estimated)`, recommendation badge).
 - [ ] `P10-T04`: Implement Transport Stop Directory & Route Information views (`frontend/directory.html`, `frontend/routes.html`) filtering AMTS, BRTS, and Ahmedabad Metro stops/corridors/sections and displaying nearby transport connections.
 - [ ] `P10-T05`: Implement Commuter Journey History & Favourite Routes views (`frontend/history.html`, `frontend/favourites.html`).
 - [ ] `P10-T06`: Implement Administrator Transport-Data Management view (`frontend/admin.html`) for creating/updating stops, routes, timetables, and fare rules (role-restricted).
@@ -387,11 +388,11 @@ All `P11-T01` through `P11-T06` verified.
 
 ### Tasks
 - [ ] `P12-T01`: Implement `src/routify/api/server.py` using Python stdlib `http.server.ThreadingHTTPServer` bound strictly to `127.0.0.1` by default (documented academic prototype, never exposed publicly), enforcing request `Content-Length` size limits (`413 Payload Too Large`), sanitized JSON error handling (no stack traces), and static asset serving.
-- [ ] `P12-T02`: Implement auth/session endpoints (`/api/auth/register`, `/api/auth/login`, `/api/auth/logout`, `/api/profile`, `/api/preferences`) with `HttpOnly` + `SameSite=Lax` cookies, CSRF token validation on state-changing requests, idle + absolute session expiration, PBKDF2-HMAC-SHA256 hashing, and server-side RBAC.
+- [ ] `P12-T02`: Implement auth/session endpoints (`/api/auth/register`, `/api/auth/login`, `/api/auth/logout`, `/api/profile`, `/api/preferences`) enforcing public registration as `role='commuter'` only (ignoring/rejecting client-supplied `role`), no public admin-signup endpoint, `HttpOnly` + `SameSite=Lax` cookies, CSRF token validation, idle + absolute session expiration, PBKDF2-HMAC-SHA256 hashing, and server-side RBAC.
 - [ ] `P12-T03`: Implement transit & journey endpoints (`/api/stops`, `/api/stops/nearby`, `/api/routes`, `/api/journeys/plan`, `/api/history`, `/api/favourites`) with strict schema/type/ownership validation and parameterized SQL.
-- [ ] `P12-T04`: Implement admin endpoints (`/api/admin/stops`, `/api/admin/routes`, `/api/admin/timetables`, `/api/admin/fares`) enforcing `role == 'admin'` and SQL audit logging.
+- [ ] `P12-T04`: Implement admin endpoints (`/api/admin/stops`, `/api/admin/routes`, `/api/admin/timetables`, `/api/admin/fares`, `/api/admin/users/provision-admin`) enforcing `role == 'admin'` server-side and recording transport edits and subsequent admin provisioning in `TransportAuditLog`.
 - [ ] `P12-T05`: Verify end-to-end integration: journeys planned or admin records updated in the HTML/JS web app immediately reflect in the shared database and Streamlit analytics dashboard.
-- [ ] `P12-T06`: Write and execute `tests/test_api_integration.py` verifying functional endpoints, localhost binding, `413` oversized-body rejection, expired session rejection, CSRF validation, `401`/`403` RBAC guards, `400`/`422` bad payload handling, and non-leaking error responses.
+- [ ] `P12-T06`: Write and execute `tests/test_api_integration.py` verifying functional endpoints, localhost binding, `413` oversized-body rejection, expired session rejection, CSRF validation, public-registration `role='admin'` rejection/enforcement, admin-provisioning authorization & audit logging, `401`/`403` RBAC guards, `400`/`422` bad payload handling, and non-leaking error responses.
 
 ### Expected Files & Deliverables
 - `src/routify/api/server.py`, `src/routify/api/handlers.py`
@@ -413,7 +414,7 @@ All `P12-T01` through `P12-T06` verified.
 
 ### Tasks
 - [ ] `P13-T01`: Run complete Python unit & integration test suite (`tests/test_data_validation.py`, `test_database.py`, `test_oop_models.py`, `test_dsa.py`, `test_journey_engine.py`, `test_numpy_analytics.py`, `test_visualizations.py`, `test_dashboard_smoke.py`, `test_api_integration.py`).
-- [ ] `P13-T02`: Run security and scope audit: parameterized SQL check, HTTP prototype security controls (localhost bind, session expiry, CSRF, `413` size limits, sanitized errors), `.env`/credential leak scan (`git diff` / `git ls-files`), zero `commuter_type` check, zero excluded features check, and forbidden-framework dependency check.
+- [ ] `P13-T02`: Run security and scope audit: parameterized SQL check, HTTP prototype security controls (localhost bind, session expiry, CSRF, `413` size limits, sanitized errors, public-registration `commuter`-only & admin-provisioning RBAC checks), `.env`/credential leak scan (`git diff` / `git ls-files`), zero `commuter_type` check, zero excluded features check, and forbidden-framework dependency check.
 - [ ] `P13-T03`: Verify deterministic accuracy of route comparisons on 5+ representative Ahmedabad commuter corridors against manual spreadsheet/hand calculations and `ANALYTICS_METHODOLOGY.md` reproducible test cases.
 - [ ] `P13-T04`: Verify database `EXPLAIN` query plans, transaction rollback recovery, and trigger audit logs under simulated admin edits.
 - [ ] `P13-T05`: Execute Gravitas verification runner (`verify.py` / `run-checks.sh`) and record exact pass counts (`0` failures, `0` skipped assertions).

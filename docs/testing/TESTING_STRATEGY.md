@@ -17,7 +17,7 @@
 - Verify DDL creation cleanly builds all normalized tables (including `SourceRecords`, `TransportAuditLog`, and `Users` without any `commuter_type` column).
 - Test negative constraints: invalid mode IDs, negative fares, duplicate emails, out-of-range coordinates, and invalid effective-date ranges must fail with DB constraint errors.
 - Test `COMMIT`, `ROLLBACK`, and `SAVEPOINT` transaction behavior (verify partial multi-segment insert rolls back cleanly on failure).
-- Verify `TransportAuditLog` triggers record `INSERT`/`UPDATE`/`DELETE` events on `TransportRoutes` and `FareRules`.
+- Verify `TransportAuditLog` triggers record `INSERT`/`UPDATE`/`DELETE` events on `TransportRoutes` and `FareRules`, and audit entries record admin-account provisioning.
 
 ### Layer 3: Python OOP & Data Structures Unit Tests (Phases 4–5)
 - **OOP Tests:** Inheritance, encapsulation, validation errors on invalid `Stop`/`Route`/`Journey` instantiation, polymorphic fare calculation, and verification that `User` models contain `role` (`commuter`/`admin`) without demographic `commuter_type`.
@@ -32,9 +32,9 @@
 
 ### Layer 4: Journey Engine, NumPy Analytics & Matplotlib Tests (Phases 6–8)
 - Deterministic calculation tests matching every reproducible test case in [ANALYTICS_METHODOLOGY.md](../analytics/ANALYTICS_METHODOLOGY.md):
-  - Walk time, wait time (`H / 2`), transfer count, fare slabs, smart-card discount, monthly expenditure, `Estimated Reliability Indicator`, and composite scoring.
+  - Walk time, wait time (`H / 2`), transfer count, fare slabs, smart-card discount, monthly expenditure, `Heuristic Journey Stability Indicator` (both all-headways-known and all-headways-unavailable fallback cases), and composite scoring.
   - Zero-transfer single-mode vs. multimodal transfer journey comparison.
-  - Verification that no mode receives an arbitrary pre-assigned static reliability advantage.
+  - Verification that no mode receives an arbitrary pre-assigned static reliability advantage and that no indicator claims to predict live delays.
 - NumPy statistical tests: mean, median, std-dev, peak/off-peak delta, handling `n = 1` edge cases, missing-value flags without `NaN` propagation, and strict separation of `measured`, `scheduled`, `headway_estimated`, and `synthetic` vectors.
 - Matplotlib smoke tests: verify chart functions return valid `Figure` objects with explicit series/provenance labels (never blending synthetic and scheduled series unlabeled) and save non-empty PNG output.
 
@@ -43,6 +43,11 @@
   - Default bind address verified as `127.0.0.1` (localhost-only).
   - Oversized payloads exceeding configured `Content-Length` limit rejected with `413 Payload Too Large`.
   - Unauthenticated requests return `401`, non-admin access to `/api/admin/*` returns `403`, expired sessions rejected cleanly.
+  - **Account Provisioning Security Tests:**
+    - Public `/api/auth/register` with `role: "admin"` (or any non-commuter `role`) in payload must either reject with `400`/`403` or ignore the supplied field and strictly create a `commuter` account (`role == 'commuter'` asserted in DB).
+    - Verify no public admin-registration endpoint exists.
+    - Unauthenticated or `commuter`-role requests to the subsequent-admin provisioning endpoint return `401`/`403`.
+    - Authenticated `admin` provisioning of another admin succeeds server-side and writes a `PROVISION_ADMIN` audit record to `TransportAuditLog`.
   - CSRF protection (`SameSite` cookie + CSRF header/token validation) verified on state-changing `POST`/`PUT`/`DELETE` endpoints.
   - Safe error handling verified (no Python stack traces leaked in HTTP error responses); parameterized SQL verified against injection payloads.
 - **Frontend ES6 & Streamlit Tests:**

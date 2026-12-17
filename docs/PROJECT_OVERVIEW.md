@@ -46,16 +46,16 @@ Routify is a **deterministic transportation analytics and multimodal journey com
 Routify evaluates and compares routes across nine core dimensions:
 
 1. **Journey Duration** (scheduled ride time + walking + waiting)
-2. **Walking Distance** (access, transfer, and egress walking segments)
+2. **Walking Distance** (journey walking segments and walking transfers between connecting public transport stops)
 3. **Waiting Time** (headway-derived deterministic waiting estimates)
 4. **Number of Transfers** (mode-to-mode and route-to-route interchanges)
 5. **Transportation Expenses** (mode-specific zone/distance/slab fare rules)
 6. **Route Performance** (composite configurable preference-weighted score)
-7. **Estimated Reliability Indicator** (headway-dispersion and transfer-exposure indicator; never arbitrary modal superiority assumptions)
+7. **Heuristic Journey Stability Indicator** (configurable assumption-based indicator derived from mean scheduled headway, transfer count, and missing-headway penalty; distinct from empirical transport reliability and never claiming to predict live delays)
 8. **Peak-Hour Commuting Patterns** (peak vs. off-peak comparison)
 9. **Monthly Commuting Expenditure** (projected recurring cost for user-selected commute days)
 
-> **Transparency Note:** Estimated journey times, waiting times, and reliability indicators are deterministic calculations derived from documented timetables, headway formulas, and explicitly tagged datasets—never misrepresented as live GPS telemetry or machine-learning predictions.
+> **Transparency Note:** Estimated journey times, waiting times, and the Heuristic Journey Stability Indicator are deterministic/heuristic calculations derived from documented timetables, headway formulas, and configurable design assumptions—never misrepresented as live GPS telemetry, machine-learning predictions, or empirical on-time performance.
 
 ---
 
@@ -88,7 +88,7 @@ To maintain strict project focus and scope boundaries, the following features ar
 - Footpath improvement simulations.
 - Accessibility improvement simulations.
 
-> **OSM Walking-Network Boundary:** OpenStreetMap walking-network data may be used **only** to calculate journey walking distances. It must not become an infrastructure-condition or accessibility-monitoring module.
+> **OSM Walking-Network Boundary:** OpenStreetMap walking-network data may be used **only** to calculate walking distances within a journey and between connecting public transport stops. It must not become an infrastructure-condition or accessibility-monitoring module.
 
 ---
 
