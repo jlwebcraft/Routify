@@ -1,0 +1,53 @@
+# Technology Stack Specification — Routify
+
+This document defines the **approved** technologies, runtime boundaries, and explicitly **prohibited** frameworks for Routify. Any deviation requires documented justification and explicit project approval before implementation.
+
+---
+
+## 1. Approved Technology Matrix
+
+| Layer | Approved Technologies | Role in Routify | Notes / Version Boundary |
+|---|---|---|---|
+| **Frontend (Commuter & Admin UI)** | **HTML5**, **CSS3**, **Bootstrap 5**, **Vanilla JavaScript ES6** | Responsive multi-page commuter portal, journey planner, route comparison views, stop directory, user profile, history/favourites, and admin data forms. | Use Bootstrap 5 via documented CDN or local static vendor bundle; pure ES6 modules (`fetch`, DOM APIs, client-side validation). |
+| **Core Backend & Domain Logic** | **Python 3** (verified: `3.13.5` locally), **Python Standard Library** (`http.server`, `json`, `csv`, `urllib`, `math`, `datetime`, `hashlib`, `hmac`, `os`, `pathlib`, `logging`, `unittest`, `dataclasses`, `typing`) | Domain OOP models, 12 custom data structures, journey routing & scoring engine, data cleaning scripts, and lightweight stdlib HTTP/JSON bridge for the HTML/JS frontend. | No third-party web frameworks (no Flask, FastAPI, Django, Express). |
+| **Numerical & Visual Analytics** | **NumPy**, **Matplotlib** | Vectorized journey statistics, cost projections, reliability metrics, peak/non-peak analysis, and static/embedded analytical charts. | Deterministic calculations; no unnecessary ML libraries. |
+| **Analytics Dashboard** | **Streamlit** | Separate interactive Python dashboard for exploratory analytics, Matplotlib chart rendering, route comparison matrices, and scenario simulation. | Runs as a dedicated interface connected to the shared database. |
+| **Relational Database** | **PostgreSQL** or **MySQL** (final choice locked in Phase 3 after local environment verification) | Normalized BCNF/3NF storage, constraints, views, stored procedures, functions, triggers, ACID transactions, and audit trails. | Connected via an approved minimal Python DB-API driver (`psycopg`/`psycopg2` for PostgreSQL or `mysql-connector-python`/`pymysql` for MySQL), documented in `requirements.txt` during Phase 3. |
+| **Testing & Quality** | **Python `unittest`** (stdlib) and/or **`pytest`** (if approved in Phase 13), **Gravitas verification scripts** | Unit tests for OOP, 12 data structures, journey calculations, NumPy analytics, DB integration tests, and static checks. | Tests must execute real assertions against code/DB—no test theater. |
+| **Version Control** | **Git** (`main` branch), **GitHub** (`jlwebcraft/routify`) | Source tracking, reproducible commits, clean working tree. | Never commit `.env`, credentials, or large raw binary datasets. |
+
+---
+
+## 2. Strictly Prohibited Technologies
+
+The following technologies are **explicitly excluded** and must **not** be introduced:
+
+- **React**
+- **Next.js**
+- **Node.js**
+- **Express**
+- **Flask**
+- **FastAPI**
+- **MongoDB** (or any NoSQL document store replacing the relational DBMS requirement)
+- **Undocumented third-party backend frameworks** or unnecessary heavy dependencies (e.g., ORMs that hide SQL learning objectives, or ML frameworks such as TensorFlow/PyTorch/scikit-learn where no labelled ML training task exists).
+
+---
+
+## 3. Interface & Integration Boundary Decision
+
+Because Flask, FastAPI, and Express are excluded, Routify separates its two user-facing interfaces cleanly as follows:
+
+1. **Commuter & Admin Web Application (`frontend/` + Python stdlib `http.server` bridge):**
+   - Static HTML5 / CSS3 / Bootstrap 5 / Vanilla JS ES6 pages served by Python's standard-library `http.server` (`ThreadingHTTPServer`).
+   - JSON REST-like endpoints handled directly via `BaseHTTPRequestHandler` + Python standard library (`json`, `urllib.parse`, `http.cookies`, `hashlib`) calling the shared Python domain/service modules and PostgreSQL/MySQL database.
+   - Zero external web framework dependencies.
+2. **Analytics & Simulation Dashboard (`dashboard/`):**
+   - Built with **Streamlit**, reading directly from the **same PostgreSQL/MySQL database** and calling the **same Python NumPy/Matplotlib analytics modules**.
+   - Avoids duplicating business logic between the commuter interface and the analytics dashboard.
+
+---
+
+## 4. Environment & Dependency Management
+
+- Python dependencies will be pinned in a root `requirements.txt` starting in Phase 3/4 once the database driver and approved scientific packages (`numpy`, `matplotlib`, `streamlit`) are installed inside a local `.venv/` (excluded from Git via `.gitignore`).
+- Configuration values (database host, port, name, user, password, session secret) must be loaded from environment variables (`.env` locally, documented in `.env.example` with placeholder values only).

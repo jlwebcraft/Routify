@@ -1,0 +1,93 @@
+# Python virtual environments
+.venv/
+venv/
+env/
+ENV/
+.virtualenv/
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Testing, linting & coverage caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+
+# Environment variables & credentials (NEVER commit secrets)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+secrets/
+credentials*
+*service_account*.json
+.streamlit/secrets.toml
+
+# Database dumps & local DB files
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite3-journal
+*.sql.gz
+*.dump
+
+# Temporary files & logs
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+*.log
+logs/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE & editor directories
+.vscode/
+.idea/
+*.sublime-workspace
+*.sublime-project
+
+# Generated caches & large raw/external/exported datasets
+.cache/
+data/raw/*.pbf
+data/raw/*.osm
+data/raw/*.zip
+data/raw/*.csv.gz
+data/external/*.pbf
+data/external/*.osm
+data/external/*.zip
+data/exports/*
+!data/exports/.gitkeep
+*.parquet
+
+# Gravitas session runtime artifacts (preserve .agents/skills/gravitas/)
+.gravitas/
