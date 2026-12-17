@@ -12,11 +12,11 @@
 |   Commuter & Admin Web Interface    |       |   Streamlit Analytics Dashboard     |
 | (HTML5 / CSS3 / Bootstrap 5 / ES6)  |       | (Streamlit + NumPy + Matplotlib)    |
 +------------------+------------------+       +------------------+------------------+
-                   | HTTP / JSON (fetch)                         | Direct Python Imports
+                   | HTTP / JSON (127.0.0.1 only)                | Direct Python Imports
                    v                                             |
 +-------------------------------------+                          |
-|  Python Stdlib HTTP/JSON Bridge     |                          |
-|  (http.server.ThreadingHTTPServer)  |                          |
+|  Academic Prototype HTTP Bridge     |                          |
+|  (http.server bound to 127.0.0.1)   |                          |
 +------------------+------------------+                          |
                    |                                             |
                    +----------------------+----------------------+
@@ -26,16 +26,16 @@
 |                         Shared Python Core Domain & Engines                       |
 |                                                                                   |
 |  +------------------------+  +------------------------+  +---------------------+  |
-|  |   OOP Domain Models    |  | Custom Data Structures |  |  Journey & Routing  |  |
-|  | User, Stop, Route,     |  | Stack, Queue, CircQ,   |  |  Engine (AMTS,      |  |
-|  | Segment, Journey, Fare |  | PriorityQ, LL, BST,    |  |  BRTS, Metro, Walk, |  |
-|  |                        |  | AVL, Min/MaxHeap, Hash |  |  Transfers, Scoring)|  |
+|  |   OOP Domain Models    |  | Data Structures (DSA)  |  |  Journey & Routing  |  |
+|  | User (commuter/admin), |  | Cat A: Engine-Integrated  |  Engine (AMTS,      |  |
+|  | Preferences, Stop,     |  | Cat B: Educational Demo|  |  BRTS, Metro, Walk, |  |
+|  | Route, Segment, Fare   |  |  & Unit-Test Suite     |  |  Transfers, Scoring)|  |
 |  +------------------------+  +------------------------+  +---------------------+  |
 |                                                                                   |
 |  +------------------------+  +------------------------+  +---------------------+  |
 |  | NumPy Analytics Engine |  | Matplotlib Visualizer  |  |  Data Ingestion &   |  |
-|  | Stats, Reliability,    |  | Peak/Off-Peak, Cost,   |  |  Validation Pipeline|  |
-|  | Monthly Cost, Scenarios|  | Mode Share, Tradeoffs  |  |  Clean -> Normalize |  |
+|  | Stats, Est Reliability,|  | Strict Series Labels:  |  |  Validation Pipeline|  |
+|  | Monthly Cost, Scenarios|  | Measured/Sched/Est/Syn |  |  Clean -> Normalize |  |
 |  +------------------------+  +------------------------+  +---------------------+  |
 +-----------------------------------------+-----------------------------------------+
                                           |
@@ -55,24 +55,36 @@
 ### Layer 1: Presentation Layer (Dual Interfaces)
 1. **Commuter & Admin Web Portal (`frontend/`):**
    - **Technology:** HTML5, CSS3, Bootstrap 5, Vanilla JS ES6.
-   - **Responsibilities:** Registration/login, user profile & preferences, origin/destination stop selection, multimodal journey comparison cards, stop directory & nearby connection explorer, journey history, favourite routes, and administrator CRUD forms for transport data.
+   - **Responsibilities:** Registration/login (`commuter` or `admin` role only—no demographic `commuter_type`), user profile & custom preference weights, origin/destination stop selection, multimodal journey comparison cards, stop directory & nearby connection explorer, journey history, favourite routes, and administrator CRUD forms for transport data.
    - **Constraint:** No client-side business calculation duplication; all authoritative journey scoring, fare lookups, and database mutations occur on the Python backend.
 2. **Streamlit Analytics Dashboard (`dashboard/`):**
    - **Technology:** Streamlit, NumPy, Matplotlib.
-   - **Responsibilities:** Interactive KPI summaries, route reliability comparisons, peak vs. off-peak analytics, monthly commuter expenditure estimator, Matplotlib chart gallery, and deterministic "what-if" scenario simulation (e.g., headway changes, walking-radius adjustments, preference weight shifts).
+   - **Responsibilities:** Interactive KPI summaries, estimated reliability analysis, peak vs. off-peak analytics, monthly commuter expenditure estimator, Matplotlib chart gallery (strictly separating measured, scheduled, headway-estimated, and synthetic series), interactive DSA educational demonstration viewer, and deterministic scenario simulation.
 
-### Layer 2: Transport & Interface Bridge (`backend/` or `src/api/`)
-- **Technology:** Python standard library (`http.server`, `json`, `urllib.parse`, `http.cookies`, `mimetypes`).
-- **Responsibilities:**
-  - Serves static frontend assets cleanly.
-  - Exposes documented JSON endpoints (`/api/health`, `/api/auth/*`, `/api/stops`, `/api/routes`, `/api/journeys/plan`, `/api/history`, `/api/favourites`, `/api/admin/*`).
-  - Validates request payloads, checks authenticated session tokens and user roles (`commuter` vs. `admin`), and translates exceptions into structured HTTP status codes (`400`, `401`, `403`, `404`, `422`, `500`).
+### Layer 2: Academic Prototype HTTP/JSON Bridge (`src/routify/api/`)
+- **Technology:** Python standard library (`http.server.ThreadingHTTPServer`, `json`, `urllib.parse`, `http.cookies`, `mimetypes`).
+- **Scope Disclaimer:** Explicitly an **academic localhost prototype** (`127.0.0.1` default bind), **not** a production internet-facing web server.
+- **Responsibilities:** Serves static frontend assets, exposes JSON `/api/*` endpoints, enforces authentication, role-based authorization (`commuter` vs. `admin`), request-size caps, CSRF protection, session expiry, and safe error responses.
 
 ### Layer 3: Core Domain, Data Structures & Analytics (`src/routify/`)
-- **`models/`:** OOP entity hierarchy (`User`, `CommuterProfile`, `AdminUser`, `TransportOperator`, `TransportMode`, `TransportStop`, `TransportRoute`, `RouteSegment`, `Journey`, `FareRule`).
-- **`dsa/`:** 12 manually implemented Python data structures (`Stack`, `Queue`, `CircularQueue`, `PriorityQueue`, `SinglyLinkedList`, `DoublyLinkedList`, `CircularLinkedList`, `BinarySearchTree`, `AVLTree`, `MinHeap`, `MaxHeap`, `HashTable`) with documented Routify use cases (e.g., `MinHeap`/`PriorityQueue` for lowest-cost/fastest route selection, `HashTable` for $O(1)$ stop/route ID lookup, `AVLTree` for sorted stop/fare indexing, `CircularQueue` for headway/schedule rotation, `Stack` for route undo/backtracking).
-- **`engine/`:** Deterministic multimodal journey builder (AMTS, BRTS, Metro, walking transfers), duration/distance/wait/transfer/fare calculators, configurable weighted preference scorer.
-- **`analytics/`:** NumPy vectorized computation of mean, median, standard deviation, reliability indices, monthly expense projections, peak vs. off-peak comparisons, and scenario simulation; Matplotlib figure generators.
+- **`models/`:** OOP entity hierarchy (`User` with `commuter`/`admin` roles, `UserPreferences`, `SourceRecord`, `TransportOperator`, `TransportMode`, `TransportStop`, `TransportRoute`, `RouteSegment`, `Journey`, `FareRule`).
+- **`dsa/`:** 12 manually implemented Python data structures (no built-in `deque`/`heapq`/`dict` substitution), separated cleanly into two categories:
+  - **Category A — Integrated into the Journey Engine (where technically appropriate):**
+    1. `HashTable` — $O(1)$ average stop/route/fare-area lookup cache in the transit graph.
+    2. `PriorityQueue` — min-priority queue driving Dijkstra/weighted shortest-path search.
+    3. `MinHeap` — extracting top-$k$ lowest-duration or lowest-cost candidate journeys.
+    4. `MaxHeap` — extracting top-$k$ highest composite-score route recommendations.
+    5. `Queue` — breadth-first (minimum-hop/transfer) stop reachability exploration.
+    6. `Stack` — shortest-path parent-pointer backtracking and comparison undo stack.
+    7. `AVLTree` — self-balancing $O(\log n)$ sorted stop-name prefix/range index.
+  - **Category B — Interactive Educational Demonstrations + Unit Tests (not artificially forced into transit business logic):**
+    8. `SinglyLinkedList` — educational linear sequence demonstration + unit tests.
+    9. `DoublyLinkedList` — educational bidirectional traversal demonstration + unit tests.
+    10. `CircularLinkedList` — educational cyclic node-ring demonstration + unit tests (without falsely assuming BRTS routes are circular).
+    11. `CircularQueue` — educational fixed-capacity ring-buffer demonstration + unit tests.
+    12. `BinarySearchTree` — educational unbalanced BST comparison vs. `AVLTree` + unit tests.
+- **`engine/`:** Deterministic multimodal journey builder (AMTS, BRTS, Metro, walking distance segments), duration/wait/transfer/fare calculators, configurable weighted preference scorer.
+- **`analytics/`:** NumPy vectorized computation of mean, median, standard deviation, estimated reliability indicator, monthly expense projections, peak vs. off-peak comparisons, and scenario simulation; Matplotlib figure generators.
 - **`pipeline/`:** Data ingestion, schema validation, coordinate bounds checking, duplicate detection, and database loading.
 
 ### Layer 4: Persistence Layer (`database/`)
@@ -83,27 +95,16 @@
 
 ## 3. Proposed Repository Directory Layout (Planned for Future Phases)
 
-> Note: Directories below represent the planned target structure for Phases 1–12 and are **not** created yet during Phase 0 except where required for initial documentation.
-
 ```text
 Routify/
 ├── .agents/                    # Installed Gravitas skill (existing)
 ├── docs/                       # Architecture, data, DB, analytics & testing docs
-│   ├── data/
-│   ├── database/
-│   ├── analytics/
-│   └── testing/
-├── data/                       # Created in Phase 1/2 (separated by provenance)
-│   ├── raw/
-│   ├── processed/
-│   ├── synthetic/
-│   ├── external/
-│   └── exports/
+├── data/                       # Created in Phase 1/2 (raw, external, processed, synthetic, exports)
 ├── database/                   # SQL schemas, migrations, seeds, procedures, triggers
-├── src/                        # Python domain, DSA, routing, NumPy, Matplotlib, HTTP bridge
+├── src/                        # Python domain, DSA, routing, NumPy, Matplotlib, HTTP prototype
 ├── dashboard/                  # Streamlit analytics dashboard
 ├── frontend/                   # HTML5, CSS3, Bootstrap 5, Vanilla JS ES6
-├── tests/                      # Unit, integration, DSA, SQL & end-to-end verification tests
+├── tests/                      # Unit, integration, DSA, SQL, HTTP security & E2E tests
 ├── .env.example                # Documented environment variable template (no real secrets)
 ├── .gitignore
 ├── README.md
@@ -113,10 +114,19 @@ Routify/
 
 ---
 
-## 4. Security & Reliability Boundaries
+## 4. HTTP Prototype Security & Reliability Requirements
 
-- **Credentials & Secrets:** Loaded exclusively via environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `ROUTIFY_SECRET_KEY`). Never hardcoded or committed.
-- **Password Security:** Salted PBKDF2-HMAC-SHA256 (`hashlib.pbkdf2_hmac`) using Python standard library with constant-time comparison (`hmac.compare_digest`).
-- **SQL Safety:** 100% parameterized queries; zero string interpolation of user input into SQL.
-- **Role Enforcement:** Admin transport-data management endpoints enforce `role == 'admin'` server-side; commuters can only read/write their own profiles, preferences, history, and favourites.
-- **Input Validation:** Strict type, coordinate bounding-box (Ahmedabad geographic bounds), positive-duration, and ID-existence validation at both API and domain boundaries.
+Python's standard-library `http.server` is used strictly as an **academic prototype** and is **not production-ready for public internet deployment**. The development server must never be exposed publicly. Even as a localhost prototype, Phase 12 must enforce all 12 baseline security controls:
+
+1. **Localhost-Only Default Binding:** Bind strictly to `127.0.0.1` by default; fail/warn loudly if configured otherwise.
+2. **Parameterized SQL:** 100% bound parameters in DB-API queries; zero string interpolation of user input.
+3. **Password Hashing:** Salted `hashlib.pbkdf2_hmac('sha256', ...)` with per-user random salt and `hmac.compare_digest`. *(Explicit caveat: PBKDF2 alone does **not** make an authentication system secure; it must be paired with session expiry, CSRF defenses, authorization checks, and secret protection.)*
+4. **Secure Session Handling:** Cryptographically random session IDs (`secrets.token_urlsafe(32)`) stored server-side or HMAC-signed, delivered via `HttpOnly` and `SameSite=Lax` (or `Strict`) cookies.
+5. **Session Expiration:** Enforce both idle timeout (e.g., `30 min`) and absolute maximum lifetime (e.g., `8 hours`) with server-side invalidation on logout.
+6. **Authentication Checks:** Every protected `/api/*` route validates an active, unexpired session before executing domain logic.
+7. **Authorization Checks:** Strict server-side RBAC enforcing `role == 'admin'` for `/api/admin/*` and ownership checks (`user_id == session.user_id`) for `/api/profile`, `/api/preferences`, `/api/history`, and `/api/favourites`.
+8. **CSRF Considerations:** Validate `SameSite` cookie attributes plus a per-session CSRF token (`X-CSRF-Token` header) or strict `Origin`/`Referer` localhost verification on all state-changing `POST`/`PUT`/`DELETE` requests.
+9. **Input Validation:** Strict schema, type, enum, coordinate-bounds, and positive-number validation at API boundaries before touching domain or DB layers.
+10. **Request-Size Limits:** Enforce explicit `Content-Length` bounds (e.g., reject bodies `> 1 MB` with `413 Payload Too Large` and reject malformed/missing lengths on `POST`/`PUT`).
+11. **Safe Error Handling:** Log detailed exceptions server-side only; return sanitized generic JSON error messages (`400`/`401`/`403`/`404`/`413`/`422`/`500`) without Python stack traces or SQL details.
+12. **Credential Protection:** Load `DB_PASSWORD` and `ROUTIFY_SECRET_KEY` strictly from `.env` environment variables; never hardcode or commit credentials.

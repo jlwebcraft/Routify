@@ -10,37 +10,45 @@
 ### Layer 1: Data Validation Tests (Phase 2)
 - Verify coordinate bounding-box checks reject out-of-city points.
 - Verify route-stop sequences are strictly contiguous (`1..N`) with non-decreasing cumulative distances.
+- Verify `source_records.csv` provenance links and `effective_from`/`effective_to` date invariants across routes, timetables, and fare revisions.
 - Verify zero mixing between `data/processed/` and `data/synthetic/` (`data_origin` invariants).
 
 ### Layer 2: Database & SQL Integration Tests (Phase 3)
-- Verify DDL creation cleanly builds all normalized tables, constraints, views, functions, procedures, and triggers.
-- Test negative constraints: invalid mode IDs, negative fares, duplicate emails, out-of-range coordinates must fail with DB constraint errors.
+- Verify DDL creation cleanly builds all normalized tables (including `SourceRecords`, `TransportAuditLog`, and `Users` without any `commuter_type` column).
+- Test negative constraints: invalid mode IDs, negative fares, duplicate emails, out-of-range coordinates, and invalid effective-date ranges must fail with DB constraint errors.
 - Test `COMMIT`, `ROLLBACK`, and `SAVEPOINT` transaction behavior (verify partial multi-segment insert rolls back cleanly on failure).
 - Verify `TransportAuditLog` triggers record `INSERT`/`UPDATE`/`DELETE` events on `TransportRoutes` and `FareRules`.
 
 ### Layer 3: Python OOP & Data Structures Unit Tests (Phases 4–5)
-- **OOP Tests:** Inheritance, encapsulation, validation errors on invalid `Stop`/`Route`/`Journey` instantiation, polymorphic fare calculation.
+- **OOP Tests:** Inheritance, encapsulation, validation errors on invalid `Stop`/`Route`/`Journey` instantiation, polymorphic fare calculation, and verification that `User` models contain `role` (`commuter`/`admin`) without demographic `commuter_type`.
 - **12 Manual Data Structures Tests (`tests/test_dsa.py`):**
-  Every structure (`Stack`, `Queue`, `CircularQueue`, `PriorityQueue`, `SinglyLinkedList`, `DoublyLinkedList`, `CircularLinkedList`, `BinarySearchTree`, `AVLTree`, `MinHeap`, `MaxHeap`, `HashTable`) tested for:
+  Every structure across **Category A (Journey Engine Integrated)** (`HashTable`, `PriorityQueue`, `MinHeap`, `MaxHeap`, `Queue`, `Stack`, `AVLTree`) and **Category B (Interactive Educational Demonstrations)** (`SinglyLinkedList`, `DoublyLinkedList`, `CircularLinkedList`, `CircularQueue`, `BinarySearchTree`) tested for:
   - Empty-structure edge cases (underflow exceptions / `None` returns)
-  - Insertion, deletion, search, traversal order invariants
-  - AVL self-balancing rotations (`LL`, `RR`, `LR`, `RL`) and height balance factor `|bf| <= 1`
+  - Insertion, deletion, search, and traversal order invariants
+  - `AVLTree` self-balancing rotations (`LL`, `RR`, `LR`, `RL`) and balance factor `|bf| <= 1`
   - Heap ordering property after repeated push/pop
-  - HashTable collision handling & resizing
-  - Integration test proving its concrete Routify application.
+  - `HashTable` collision handling & dynamic resizing
+  - Verification that Category A structures integrate cleanly into the journey engine and Category B structures run cleanly in the educational demonstration interface.
 
-### Layer 4: Journey Engine & NumPy Analytics Tests (Phases 6–8)
-- Deterministic calculation tests with hand-verified golden fixtures:
-  - Walk time, wait time (`H / 2`), transfer count, fare slabs, smart-card 10% discount, monthly expenditure.
+### Layer 4: Journey Engine, NumPy Analytics & Matplotlib Tests (Phases 6–8)
+- Deterministic calculation tests matching every reproducible test case in [ANALYTICS_METHODOLOGY.md](../analytics/ANALYTICS_METHODOLOGY.md):
+  - Walk time, wait time (`H / 2`), transfer count, fare slabs, smart-card discount, monthly expenditure, `Estimated Reliability Indicator`, and composite scoring.
   - Zero-transfer single-mode vs. multimodal transfer journey comparison.
-  - Preference weight sensitivity (budget priority vs. speed priority).
-- NumPy statistical tests: mean, median, std-dev, peak/off-peak delta, handling `n = 1` edge cases and missing-value flags without `NaN` propagation.
-- Matplotlib smoke tests: verify chart generation saves non-empty PNG/figure objects without runtime exceptions.
+  - Verification that no mode receives an arbitrary pre-assigned static reliability advantage.
+- NumPy statistical tests: mean, median, std-dev, peak/off-peak delta, handling `n = 1` edge cases, missing-value flags without `NaN` propagation, and strict separation of `measured`, `scheduled`, `headway_estimated`, and `synthetic` vectors.
+- Matplotlib smoke tests: verify chart functions return valid `Figure` objects with explicit series/provenance labels (never blending synthetic and scheduled series unlabeled) and save non-empty PNG output.
 
-### Layer 5: API Bridge, Frontend & Streamlit Integration Tests (Phases 9–12)
-- HTTP endpoint tests against Python `http.server` bridge (`200`, `400`, `401`, `403`, `404` responses, role-based access enforcement for admin endpoints, SQL injection resilience).
-- Frontend ES6 / UI verification checklists (form validation, origin != destination guard, comparison table rendering, auth state, admin CRUD).
-- Streamlit headless import/execution check and scenario simulator boundary tests.
+### Layer 5: HTTP Prototype Security, Frontend & Streamlit Tests (Phases 9–13)
+- **HTTP Prototype Security Tests (`tests/test_api_integration.py`):**
+  - Default bind address verified as `127.0.0.1` (localhost-only).
+  - Oversized payloads exceeding configured `Content-Length` limit rejected with `413 Payload Too Large`.
+  - Unauthenticated requests return `401`, non-admin access to `/api/admin/*` returns `403`, expired sessions rejected cleanly.
+  - CSRF protection (`SameSite` cookie + CSRF header/token validation) verified on state-changing `POST`/`PUT`/`DELETE` endpoints.
+  - Safe error handling verified (no Python stack traces leaked in HTTP error responses); parameterized SQL verified against injection payloads.
+- **Frontend ES6 & Streamlit Tests:**
+  - Verify registration/profile forms contain no `commuter_type` demographic dropdowns.
+  - Verify `origin != destination` validation and zero excluded features across HTML/JS/Streamlit views.
+  - Verify Streamlit headless import and scenario callback execution.
 
 ---
 

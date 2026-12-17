@@ -1,281 +1,291 @@
 # Data Source Register — Routify
 
-**Location Scope:** Ahmedabad, Gujarat, India (including Gandhinagar Metro Phase-2 corridor)  
-**Verification Date:** 2026-12-18 (Phase 0 Research & Reachability Audit)  
-**Strict Rule:** Only facts observed from search results and HTTP checks are marked verified; no APIs, schemas, or download URLs are assumed or fabricated.
+**Location Scope:** Ahmedabad, Gujarat, India (plus interconnected Metro Phase-2 sections where verified in Phase 1)  
+**Audit Date:** 2026-12-18 (Phase 0 Final Audit)  
+**Strict Verification Rule:** An HTTP `200` response alone **never** qualifies a dataset as `VERIFIED_AVAILABLE`. A source is marked `VERIFIED_AVAILABLE` only when the actual relevant dataset has been accessed, downloaded/retrieved, inspected, and confirmed to contain usable records.
 
 ---
 
-## Availability Status Legend
+## Availability Status Definitions
 
-| Label | Meaning |
+| Label | Definition |
 |---|---|
-| `VERIFIED_AVAILABLE` | Source URL verified reachable (`HTTP 200`) and relevant structured/web data confirmed present for Phase 1 evaluation. |
-| `PARTIALLY_AVAILABLE` | Source exists and provides partial information (e.g., HTML tables, PDFs, or community-compiled feeds), but lacks complete machine-readable coverage or requires cross-verification. |
-| `MANUAL_COLLECTION_REQUIRED` | No reliable downloadable structured feed verified; data must be manually transcribed/recorded from official portals or field observation. |
-| `UNAVAILABLE` | Public open API or bulk dataset confirmed absent or restricted (no public developer access). |
-| `NOT_YET_VERIFIED` | Source identified in literature/search but not yet inspected in detail (e.g., gated portal, timed-out host, or TLS issue). |
+| `VERIFIED_AVAILABLE` | The actual relevant dataset has been accessed, downloaded or retrieved, inspected, and confirmed to contain usable records. |
+| `PARTIALLY_AVAILABLE` | Relevant information exists, but coverage or machine-readable availability is incomplete. |
+| `MANUAL_COLLECTION_REQUIRED` | Information must be collected manually from authoritative sources. |
+| `NOT_YET_VERIFIED` | The source has not been sufficiently inspected. |
+| `UNAVAILABLE` | A required dataset or public access mechanism has been confirmed unavailable. |
 
 ---
 
 ## Summary Register Table
 
-| ID | Source Name | Category | Availability Status | Recommended Use in Routify |
+| ID | Source Name | Category | Availability Status | Audit Basis |
 |---|---|---|---|---|
-| DS-01 | Ahmedabad Janmarg Ltd (BRTS) Portal | Official Transit (BRTS) | `PARTIALLY_AVAILABLE` | Primary official reference for BRTS stations, routes, timetables & fares |
-| DS-02 | Gujarat Metro Rail Corp (GMRC) Portal | Official Transit (Metro) | `PARTIALLY_AVAILABLE` | Primary official reference for Blue/Red/GIFT corridors, stations, timings & fare slabs |
-| DS-03 | AMTS Official Portal (`amts.co.in` / `amdavadone.in`) | Official Transit (AMTS) | `NOT_YET_VERIFIED` | Official fare chart & pass reference once host reachability/TLS is verified in Phase 1 |
-| DS-04 | Ahmedabad Municipal Corporation (AMC) Portal | Official Municipal | `PARTIALLY_AVAILABLE` | Municipal context, governance links, and city transit announcements |
-| DS-05 | Mobility Database GTFS Feed (`mdb-3131`) | Verified Community/Open GTFS | `VERIFIED_AVAILABLE` | Baseline static GTFS structure (routes, stops, shapes, zone fares) for BRTS/AMTS pending Phase 1 validation |
-| DS-06 | `croyla/amd-gtfs` GitHub Repository | Open-Source Community GTFS | `VERIFIED_AVAILABLE` | Inspect compilation scripts/GTFS zip for AMTS & BRTS stops/routes/schedules |
-| DS-07 | OpenStreetMap — Geofabrik India Regional Extract | Open-Source Geospatial | `VERIFIED_AVAILABLE` | Local `.osm.pbf` extraction of Ahmedabad road network, bus stops, metro stations & footpaths |
-| DS-08 | OpenStreetMap — Overpass API | Open-Source Geospatial API | `NOT_YET_VERIFIED` | Bounded spatial queries (`bus_stop`, `station`, `footway`) once live GET query verified in Phase 1 |
-| DS-09 | OpenStreetMap — PTNA (Public Transport Network Analysis) | Open-Source Transit QA | `VERIFIED_AVAILABLE` | Audit route relation completeness and stop-mapping consistency in Ahmedabad OSM |
-| DS-10 | Open Government Data (OGD) Platform India (`data.gov.in`) | Government Open Data | `PARTIALLY_AVAILABLE` | Secondary historical fleet/bus statistics for contextual benchmarking |
-| DS-11 | India Urban Data Exchange (`iudx.org.in`) | Smart City Data Exchange | `NOT_YET_VERIFIED` | Investigate whether Ahmedabad ICCC publishes open static/RT transit resource groups |
-| DS-12 | Official AMTS / BRTS / GMRC Public Developer REST APIs | Official Real-Time APIs | `UNAVAILABLE` | Do **not** depend on live telemetry APIs; use deterministic timetable/headway modeling |
-| DS-13 | Academic & Mobility Research (CEPT, ITDP India, WRI India) | Academic / Policy Literature | `PARTIALLY_AVAILABLE` | Reference realistic Ahmedabad walking speeds, transfer thresholds & peak-hour parameters |
-| DS-14 | Manual Field & Official Portal Transcription | Manual Collection | `MANUAL_COLLECTION_REQUIRED` | Fill missing Metro GTFS schedules, AMTS headway gaps, and interchange walking distances |
-| DS-15 | Routify Deterministic Synthetic Dataset | Synthetic Demonstration Data | `VERIFIED_AVAILABLE` *(Generated Internally)* | Controlled commuter trip logs & scenario inputs strictly isolated in `data/synthetic/` |
+| DS-01 | Mobility Database GTFS Feed (`mdb-3131`) | Community/Open GTFS | `VERIFIED_AVAILABLE` | Downloaded & inspected `mdb-3131-202610010020.zip` (`6,745,958` bytes) |
+| DS-02 | `croyla/amd-gtfs` GitHub Repository | Open-Source GTFS | `VERIFIED_AVAILABLE` | Inspected repo API, `README.md`, `LICENSE` (MIT), and `gtfs_compat.zip` |
+| DS-03 | Ahmedabad Janmarg Ltd (BRTS) Portal | Official Transit (BRTS) | `PARTIALLY_AVAILABLE` | Inspected HTML pages (`/`, `/information/fare-chart/`, `/time-table/`); no bulk CSV/GTFS download |
+| DS-04 | Gujarat Metro Rail Corp (GMRC) Portal | Official Transit (Metro) | `PARTIALLY_AVAILABLE` | Inspected homepage (`200 OK`); no GTFS/CSV/public API found; manual extraction required |
+| DS-05 | AMTS Official Portals (`amts.co.in` / `amdavadone.in`) | Official Transit (AMTS) | `NOT_YET_VERIFIED` | `amts.co.in` timed out; `amdavadone.in` failed TLS verification (`self-signed certificate`) |
+| DS-06 | Ahmedabad Municipal Corporation (AMC) Portal | Official Municipal | `PARTIALLY_AVAILABLE` | Municipal portal reachable (`200 OK`), no structured transit dataset repository |
+| DS-07 | OpenStreetMap — Geofabrik India Extract | Open-Source Geospatial | `PARTIALLY_AVAILABLE` | Inspected `india.html`: `india-latest.osm.pbf` (`1.6 GB`) exists; no Gujarat sub-extract; PBF not yet downloaded/clipped |
+| DS-08 | OpenStreetMap — Overpass API | Open-Source Geospatial API | `NOT_YET_VERIFIED` | `GET /api/status` returned `HTTP 502 Bad Gateway` during Phase 0 audit |
+| DS-09 | OpenStreetMap — PTNA (`ptna.openstreetmap.de`) | Open-Source Transit QA | `UNAVAILABLE` | Inspected `/results/IN/`: only `index.php` present; zero Ahmedabad analysis results |
+| DS-10 | Open Government Data (OGD) Platform India (`data.gov.in`) | Government Open Data | `PARTIALLY_AVAILABLE` | Portal reachable (`200 OK`); hosts historical aggregate bus stats, not stop-level schedules |
+| DS-11 | India Urban Data Exchange (`iudx.org.in`) | Smart City Data Exchange | `NOT_YET_VERIFIED` | Catalogue not yet queried for active Ahmedabad public transit resource groups |
+| DS-12 | Official Public Developer REST APIs (AMTS / BRTS / GMRC) | Official Live APIs | `UNAVAILABLE` | No public developer REST/telemetry APIs published by AMTS, AJL, or GMRC |
+| DS-13 | Urban Mobility Literature (CEPT, ITDP India, WRI India) | Academic / Policy Literature | `PARTIALLY_AVAILABLE` | Published methodology context only; not structured route/stop datasets |
+| DS-14 | Manual Official Portal & Field Collection | Manual Collection | `MANUAL_COLLECTION_REQUIRED` | Required in Phase 1 for GMRC Metro baseline, AMTS fare verification, and transfer distances |
+| DS-15 | Routify Deterministic Synthetic Dataset | Synthetic Demonstration Data | `NOT_YET_VERIFIED` | Planned internal Phase 2 artifact; not yet generated or validated |
 
 ---
 
 ## Detailed Source Profiles (12 Mandatory Fields per Source)
 
-### DS-01: Ahmedabad Janmarg Limited (BRTS) Official Portal
+### DS-01: Mobility Database GTFS Feed (`mdb-3131`)
+1. **Source name:** Mobility Database Catalog — Feed `mdb-3131`
+2. **Official URL:** `https://mobilitydatabase.org/feeds/gtfs/mdb-3131` (direct archive inspected: `https://files.mobilitydatabase.org/mdb-3131/mdb-3131-202610010020/mdb-3131-202610010020.zip`)
+3. **Data category:** Open-Source / Community-Compiled GTFS Transit Data
+4. **Available fields (verified in archive):**
+   - `agency.txt` (3 rows: `AMTS`, `AJL`, `GTSL`)
+   - `routes.txt` (639 rows: `AMTS`: 474, `AJL`: 149, `GTSL`: 16; all `route_type=3`)
+   - `stops.txt` (3,203 rows: `stop_id`, `stop_name`, `stop_lat`, `stop_lon`)
+   - `trips.txt` (14,323 rows)
+   - `stop_times.txt` (646,471 rows)
+   - `shapes.txt` (270,043 rows)
+   - `calendar.txt` (1 row: `service_id='1,2,3,4,5,6,7'`, `20260930`–`20270329`, all days `1`)
+   - `feed_info.txt` (publisher `BLRTransit`, `20260930`–`20270329`)
+   - GTFS Fares v2: `fare_products.txt` (22 BRTS/AJL Adult & Child rows), `fare_leg_rules.txt` (108,870 rows), `areas.txt` (191 BRTS areas), `stop_areas.txt`, `rider_categories.txt` (2 rows)
+   - **Missing GTFS files:** `calendar_dates.txt`, `fare_attributes.txt`, `fare_rules.txt`
+5. **Download/access method:** Direct HTTP `.zip` download (`6,745,958` bytes; byte-identical to `croyla/amd-gtfs` `gtfs_compat.zip`).
+6. **Format:** GTFS `.zip` (UTF-8 CSV `.txt` files).
+7. **Update frequency:** Snapshot archived `2026-10-01` (`mdb-3131-202610010020`, `feed_start_date=20260930`).
+8. **Licensing:** Upstream repository `croyla/amd-gtfs` is MIT-licensed; verify feed metadata terms before redistribution.
+9. **Reliability:** High structural GTFS completeness for routes/stops/shapes; medium operational currency because `calendar.txt` lacks weekday/weekend split and upstream repo warns `GTSL` trip times may be obsolete.
+10. **Availability status:** `VERIFIED_AVAILABLE`
+11. **Limitations:** Does **not** include Ahmedabad Metro (`GMRC`); does **not** include `AMTS` fare rules; merges routes in `gtfs_compat.zip` across directions/stop sequences; includes `GTSL` (Gandhinagar) which must be separated from Ahmedabad core unless explicitly scoped.
+12. **Recommended use in Routify:** Primary baseline for AMTS and BRTS stops, routes, shapes, and BRTS zone-to-zone fares after Phase 1 filtering (`GTSL` isolation and official cross-check).
+
+---
+
+### DS-02: `croyla/amd-gtfs` GitHub Repository
+1. **Source name:** `croyla/amd-gtfs` Open-Source Ahmedabad GTFS Project
+2. **Official URL:** `https://github.com/croyla/amd-gtfs`
+3. **Data category:** Open-Source Community GTFS Compilation
+4. **Available fields:** `gtfs.zip` (`4,635,908` bytes, unmerged original structure) and `gtfs_compat.zip` (`6,745,958` bytes, merged compatible format matching `mdb-3131`), plus `README.md` (`960` bytes) and `LICENSE` (`1,067` bytes).
+5. **Download/access method:** GitHub repository download / raw archive fetch.
+6. **Format:** GTFS `.zip` archives + Markdown documentation.
+7. **Update frequency:** Repository pushed `2026-09-30T13:03:34Z`, updated `2026-10-14T10:32:01Z`.
+8. **Licensing:** `MIT` License (verified via GitHub API and `LICENSE` file presence).
+9. **Reliability:** Medium-High structurally; compiled from AMTS, AJL, and GTSL websites, with explicit caveat that `GTSL` trip times are potentially obsolete.
+10. **Availability status:** `VERIFIED_AVAILABLE`
+11. **Limitations:** `gtfs.zip` vs. `gtfs_compat.zip` differences must be evaluated in Phase 1 (unmerged `gtfs.zip` preserves duplicate route names with distinct stop sequences); no Metro data; no AMTS fare tables.
+12. **Recommended use in Routify:** Compare `gtfs.zip` vs. `gtfs_compat.zip` in Phase 1 to decide which preserves cleaner stop-sequence integrity for Routify's journey graph.
+
+---
+
+### DS-03: Ahmedabad Janmarg Limited (BRTS) Official Portal
 1. **Source name:** Ahmedabad Janmarg Limited (BRTS) Official Portal
-2. **Official URL:** `https://www.ahmedabadbrts.org/` (HTTP `200` verified during Phase 0)
+2. **Official URL:** `https://www.ahmedabadbrts.org/`
 3. **Data category:** Official Data — BRTS Transit Network
-4. **Available fields:** Corridor/route names, BRTS station lists, operational timetables (first/last bus), distance/zone fare calculator information, smart card rules.
-5. **Download/access method:** Web portal browsing and manual inspection/transcription of published schedules and fare tables (no scraping).
-6. **Format:** HTML web pages / interactive planner views / downloadable notices or PDFs (exact downloadable files to be cataloged in Phase 1).
-7. **Update frequency:** Updated by AJL upon route/timetable/fare revisions (irregular/operational).
-8. **Licensing:** Municipal/government public informational portal (attribution required; no blanket open-data API license stated).
-9. **Reliability:** High (authoritative operator for Ahmedabad BRTS).
-10. **Availability status:** `PARTIALLY_AVAILABLE` (site reachable `200 OK`, but structured bulk CSV/JSON download not yet confirmed).
-11. **Limitations:** No verified open bulk download or public REST API; schedule data must be cross-checked or reconciled with GTFS feed `mdb-3131`.
-12. **Recommended use in Routify:** Authoritative ground-truth reference to validate BRTS stations, routes, first/last timings, and fare slabs.
+4. **Available fields:** Verified reachable pages `/information/fare-chart/`, `/time-table/`, and pass concession PDFs (`media/1580/senior-citizen.pdf`, `media/1581/sportsperson.pdf`, `media/1582/monthly-quarterly.pdf`, `media/1583/student.pdf`).
+5. **Download/access method:** Web portal inspection and manual transcription / PDF review (no unauthorized scraping).
+6. **Format:** Interactive HTML pages + PDF pass documents.
+7. **Update frequency:** Updated by AJL upon tariff or operational changes.
+8. **Licensing:** Official municipal SPV informational portal; no open bulk API license published.
+9. **Reliability:** High (authoritative BRTS operator).
+10. **Availability status:** `PARTIALLY_AVAILABLE`
+11. **Limitations:** No machine-readable bulk CSV/GTFS download exposed directly on `/information/fare-chart/` or `/time-table/`.
+12. **Recommended use in Routify:** Authoritative reference in Phase 1 to cross-check `AJL` fares, pass rules, and trunk route timetables from `DS-01`/`DS-02`.
 
 ---
 
-### DS-02: Gujarat Metro Rail Corporation (GMRC) — Ahmedabad Metro Portal
+### DS-04: Gujarat Metro Rail Corporation (GMRC) — Ahmedabad Metro Portal
 1. **Source name:** Gujarat Metro Rail Corporation Limited (GMRC)
-2. **Official URL:** `https://www.gujaratmetrorail.com/` (HTTP `200` verified during Phase 0)
+2. **Official URL:** `https://www.gujaratmetrorail.com/` (including `/ahmedabad/`)
 3. **Data category:** Official Data — Metro Rail Network
-4. **Available fields:** Operational corridors (Blue Line: Thaltej Gam–Vastral Gam; Red Line: APMC–Motera Stadium & Phase-2 Gandhinagar extensions; GNLU–GIFT City branch), station lists, operational hours (~06:20–22:00), peak/non-peak frequency (6–12 min), station-count fare slabs (₹5 to ₹40, 10% NCMC/Smart Card discount).
-5. **Download/access method:** Official web pages and published PDF maps/time tables; manual transcription into structured CSV.
-6. **Format:** HTML pages, PDF route maps/fare charts.
-7. **Update frequency:** Updated upon Phase-2 station openings, timetable revisions, or fare notifications.
-8. **Licensing:** Official public authority informational content (non-commercial academic attribution; verify terms before redistributing PDFs).
-9. **Reliability:** High (sole official operator of Ahmedabad Metro).
-10. **Availability status:** `PARTIALLY_AVAILABLE` (portal reachable `200 OK`; structured GTFS/CSV download not published by GMRC).
-11. **Limitations:** Lacks official open GTFS or public API; Phase-2 extension schedules must be carefully verified against official GMRC notices in Phase 1.
-12. **Recommended use in Routify:** Authoritative source for Metro stations, corridor sequences, headway bands, and station-based fare calculation rules.
+4. **Available fields:** Official informational portal and links to Ahmedabad Metro pages and official mobile ticketing apps; exact active corridors, operational sections, station sequences, timetable variations, and fare slabs were **not** extracted from `/ahmedabad/` during Phase 0 and remain to be verified directly in Phase 1.
+5. **Download/access method:** Manual review of official GMRC web pages and published notices/PDFs in Phase 1.
+6. **Format:** HTML pages and PDF notices/maps.
+7. **Update frequency:** Updated by GMRC as sections open or schedules/fares revise.
+8. **Licensing:** Official SPV public informational content (academic citation; verify before redistributing PDFs).
+9. **Reliability:** High (sole official Ahmedabad Metro operator).
+10. **Availability status:** `PARTIALLY_AVAILABLE`
+11. **Limitations:** No official GTFS feed, bulk CSV download, or public developer REST API found. All operational details (corridors, active sections, station sequences, operating hours, headways, fare slabs) must be manually verified and recorded with effective dates in Phase 1 rather than assumed.
+12. **Recommended use in Routify:** Authoritative source for Phase 1 manual Metro dataset creation (`MANUAL_COLLECTION_REQUIRED`).
 
 ---
 
-### DS-03: Ahmedabad Municipal Transport Service (AMTS) Portal
-1. **Source name:** Ahmedabad Municipal Transport Service (AMTS) / AmdavadOne Portal
+### DS-05: Ahmedabad Municipal Transport Service (AMTS) Portals
+1. **Source name:** Ahmedabad Municipal Transport Service (`amts.co.in`) / `amdavadone.in`
 2. **Official URL:** `https://www.amts.co.in/` and `https://www.amdavadone.in/`
 3. **Data category:** Official Data — City Bus Network (AMTS)
-4. **Available fields:** Reported in search results to host 385+ route listings, stop lists, timetables, distance-based fare chart (starting ₹5), and pass concessions.
-5. **Download/access method:** Web portal inspection (once network/TLS access is verified from local browser/network).
-6. **Format:** HTML web pages / interactive route lookup / fare tables.
-7. **Update frequency:** Operational updates by AMTS/AMC.
-8. **Licensing:** Municipal informational portal; no open bulk API license confirmed.
-9. **Reliability:** High for official fare slabs and pass rules; schedule adherence in mixed traffic varies operationally.
-10. **Availability status:** `NOT_YET_VERIFIED` (Phase 0 automated probe observed connection timeout on `www.amts.co.in` and TLS certificate trust error on `www.amdavadone.in`).
-11. **Limitations:** Direct automated access failed during Phase 0; requires manual browser verification from campus/local network in Phase 1 without bypassing protections.
-12. **Recommended use in Routify:** Verify official AMTS fare slabs and top high-frequency commuter routes in Phase 1; cross-check against `mdb-3131` / `croyla/amd-gtfs`.
+4. **Available fields:** Unknown via automated verification (`www.amts.co.in` timed out; `www.amdavadone.in` failed TLS verification with a self-signed certificate error). Unverified third-party summaries cannot be treated as confirmed portal contents.
+5. **Download/access method:** Manual browser inspection from local network in Phase 1 (without bypassing security controls).
+6. **Format:** Unknown until verified in browser.
+7. **Update frequency:** Unknown.
+8. **Licensing:** Unknown / municipal informational site.
+9. **Reliability:** Official operator when reachable, but accessibility/availability could not be verified in Phase 0.
+10. **Availability status:** `NOT_YET_VERIFIED`
+11. **Limitations:** Automated HTTP inspection failed on both domains during Phase 0; AMTS fare slabs and current active routes remain unverified directly against the official portal.
+12. **Recommended use in Routify:** Verify AMTS fare rules and trunk routes manually in Phase 1; use `DS-01`/`DS-02` (`AMTS`: 474 routes) as the inspected structural baseline while marking AMTS fares for manual collection.
 
 ---
 
-### DS-04: Ahmedabad Municipal Corporation (AMC) Portal
+### DS-06: Ahmedabad Municipal Corporation (AMC) Portal
 1. **Source name:** Ahmedabad Municipal Corporation Official Portal
-2. **Official URL:** `https://ahmedabadcity.gov.in/` (HTTP `200` verified during Phase 0)
-3. **Data category:** Official Data — Municipal Transport & Civic Context
-4. **Available fields:** Municipal department links, transit notices, budget/civic reports, links to AMTS/AJL initiatives.
-5. **Download/access method:** Web portal browsing.
-6. **Format:** HTML / PDF reports.
+2. **Official URL:** `https://ahmedabadcity.gov.in/`
+3. **Data category:** Official Data — Municipal Context
+4. **Available fields:** Municipal governance pages and department announcements (`200 OK`).
+5. **Download/access method:** Web browsing.
+6. **Format:** HTML / PDF.
 7. **Update frequency:** Periodic municipal announcements.
-8. **Licensing:** Government of Gujarat / AMC public portal.
-9. **Reliability:** High.
-10. **Availability status:** `PARTIALLY_AVAILABLE` (general municipal portal; not a structured transit dataset repository).
-11. **Limitations:** Does not directly host machine-readable stop/schedule CSV/GTFS files.
-12. **Recommended use in Routify:** Reference for official municipal context and verifying links to AMTS/BRTS governance documents.
-
----
-
-### DS-05: Mobility Database — Ahmedabad Janmarg Ltd / AMTS GTFS (`mdb-3131`)
-1. **Source name:** Mobility Database Catalog — Feed `mdb-3131`
-2. **Official URL:** `https://database.mobilitydata.org/feeds/mdb-3131` (resolves to `https://mobilitydatabase.org/feeds/gtfs/mdb-3131`, HTTP `200` verified)
-3. **Data category:** Open-Source / Community-Compiled GTFS Transit Data
-4. **Available fields:** Standard GTFS files (`agency.txt`, `stops.txt`, `routes.txt`, `trips.txt`, `stop_times.txt`, `calendar.txt`, `shapes.txt`, zone fare tables where present). Reported ~639 routes across AJL/AMTS.
-5. **Download/access method:** Direct download link / Mobility Database feed page (inspect license & validation report in Phase 1 before downloading).
-6. **Format:** GTFS `.zip` containing CSV-formatted `.txt` files.
-7. **Update frequency:** Static snapshot (last-updated timestamp and feed freshness must be verified in Phase 1).
-8. **Licensing:** Must inspect the exact feed license metadata on Mobility Database and upstream source repository (`croyla/amd-gtfs`) before redistribution.
-9. **Reliability:** Medium-High structurally (validated by MobilityData GTFS validator), but **must be cross-checked** for schedule currency against official BRTS/AMTS portals.
-10. **Availability status:** `VERIFIED_AVAILABLE` (page reachable `200 OK`; exact zip freshness & coverage to be audited in Phase 1).
-11. **Limitations:** Community-aggregated snapshot rather than a live official feed; may lag recent AMTS/BRTS route adjustments; does **not** include Ahmedabad Metro.
-12. **Recommended use in Routify:** Primary candidate baseline for BRTS and AMTS stop coordinates, route-stop sequences, and scheduled headways after Phase 1 freshness audit.
-
----
-
-### DS-06: `croyla/amd-gtfs` GitHub Repository
-1. **Source name:** `croyla/amd-gtfs` Open-Source Ahmedabad GTFS Project
-2. **Official URL:** `https://github.com/croyla/amd-gtfs` (HTTP `200` verified during Phase 0)
-3. **Data category:** Open-Source Community GTFS Compilation
-4. **Available fields:** GTFS schedule files and transformation artifacts derived from AMTS/BRTS portals.
-5. **Download/access method:** GitHub repository inspection / release download (in Phase 1).
-6. **Format:** GTFS `.txt` / `.zip` and repository scripts/documentation.
-7. **Update frequency:** Repository commit-dependent (check last commit date in Phase 1).
-8. **Licensing:** Verify repository `LICENSE` file in Phase 1 before incorporating data.
-9. **Reliability:** Medium (community-maintained; requires validation against official portals).
-10. **Availability status:** `VERIFIED_AVAILABLE`
-11. **Limitations:** Community snapshot; may have stale schedules or missing newly added corridors.
-12. **Recommended use in Routify:** Cross-reference data lineage for `mdb-3131` and document provenance/limitations accurately.
+8. **Licensing:** AMC public portal.
+9. **Reliability:** High for municipal announcements.
+10. **Availability status:** `PARTIALLY_AVAILABLE`
+11. **Limitations:** Does not provide machine-readable stop/route/fare datasets.
+12. **Recommended use in Routify:** Secondary verification of municipal transit announcements only.
 
 ---
 
 ### DS-07: OpenStreetMap — Geofabrik India Regional Extract
-1. **Source name:** Geofabrik OpenStreetMap Downloads (India)
-2. **Official URL:** `https://download.geofabrik.de/asia/india/index.html` (HTTP `200` verified; note `gujarat.html` returned `404 Not Found`, so Gujarat must be extracted from the India or Western Zone sub-extract)
+1. **Source name:** Geofabrik OpenStreetMap Downloads — India
+2. **Official URL:** `https://download.geofabrik.de/asia/india.html` (direct file: `https://download.geofabrik.de/asia/india/india-latest.osm.pbf`)
 3. **Data category:** Open-Source Geographical Data
-4. **Available fields:** Nodes, ways, and relations for Gujarat/Ahmedabad: `highway=bus_stop`, `public_transport=platform`/`station`/`stop_position`, `railway=station` (`station=subway`), `route=bus`/`subway`, road network (`highway=*`), pedestrian paths (`highway=footway`/`pedestrian`), coordinates (`lat`, `lon`).
-5. **Download/access method:** Direct HTTP download of `.osm.pbf` extract (e.g., `western-zone-latest.osm.pbf` or `india-latest.osm.pbf`), clipped locally with `osmium` to the Ahmedabad bounding box.
-6. **Format:** `.osm.pbf` (Protocolbuffer Binary Format), convertible to GeoJSON/CSV.
-7. **Update frequency:** Daily automated extracts.
-8. **Licensing:** Open Database License (**ODbL v1.0**) — requires explicit attribution to OpenStreetMap contributors; share-alike applies to publicly distributed derived databases.
-9. **Reliability:** High for major roads, Metro stations, and BRTS corridors; variable completeness for minor AMTS street stops.
-10. **Availability status:** `VERIFIED_AVAILABLE`
-11. **Limitations:** Full India/Western Zone `.osm.pbf` is large (do not commit raw `.pbf` to Git); OSM transit tags sometimes have inconsistent naming or missing frequencies.
-12. **Recommended use in Routify:** Primary geographical layer for stop coordinates, road/pedestrian distances, and nearby transport connection radius calculations.
+4. **Available fields:** Full-India OSM nodes, ways, and relations (`1.6 GB` `.osm.pbf`, updated daily). Note: `gujarat.html` returned `404 Not Found`, no sub-regions exist under `india.html`, and `.shp.zip` / `.gpkg.zip` are explicitly not available for `india-latest`.
+5. **Download/access method:** Direct HTTP download of `india-latest.osm.pbf` (~1.6 GB) and local clipping via `osmium` to the Ahmedabad bounding box in Phase 1.
+6. **Format:** `.osm.pbf` (Protocolbuffer Binary Format).
+7. **Update frequency:** Daily.
+8. **Licensing:** Open Database License (**ODbL v1.0**) — attribution required; share-alike applies to publicly distributed derived databases.
+9. **Reliability:** Not yet inspected locally for Ahmedabad stop/footway completeness.
+10. **Availability status:** `PARTIALLY_AVAILABLE`
+11. **Limitations:** Large all-India download (`1.6 GB`, must remain in `data/external/` and excluded from Git); Ahmedabad coverage has not yet been extracted or inspected in Phase 0.
+12. **Recommended use in Routify:** Phase 1 fallback/offline source for extracting Ahmedabad stops and road/walking distances (strictly for journey walking-distance calculation, never footpath condition or accessibility monitoring).
 
 ---
 
 ### DS-08: OpenStreetMap — Overpass API
 1. **Source name:** OpenStreetMap Overpass API
-2. **Official URL:** `https://overpass-api.de/`
+2. **Official URL:** `https://overpass-api.de/api/status`
 3. **Data category:** Open-Source Geographical Data (Query API)
-4. **Available fields:** Targeted spatial/tag queries within Ahmedabad bounding box for bus stops, BRTS stations, Metro stations, and walking segments.
-5. **Download/access method:** HTTP POST/GET Overpass QL queries returning JSON or XML.
-6. **Format:** Overpass JSON / GeoJSON / OSM XML.
-7. **Update frequency:** Near-real-time (tracks OSM minutely/hourly diffs).
-8. **Licensing:** **ODbL v1.0** (attribution required).
-9. **Reliability:** High data accuracy where mapped; public endpoint availability varies under heavy load.
-10. **Availability status:** `NOT_YET_VERIFIED` (Phase 0 `HEAD` probe to `/api/status` timed out; Overpass requires `GET`/`POST` verification in Phase 1, with rate limits of ~10,000 req/day, <1 GB/day, HTTP `429`/`504` throttling).
-11. **Limitations:** Strict shared rate limits and timeouts on public instances; not suitable for bulk city-wide road extraction at runtime—use offline cached extracts for Routify runtime.
-12. **Recommended use in Routify:** One-time Phase 1 bounded extraction of Ahmedabad transit stops and stations (saved to `data/external/`), with Geofabrik extract as fallback.
+4. **Available fields:** Spatial/tag queries for stops, stations, and walking ways when operational.
+5. **Download/access method:** HTTP `GET`/`POST` Overpass QL queries.
+6. **Format:** JSON / GeoJSON / OSM XML.
+7. **Update frequency:** Near-real-time OSM diffs.
+8. **Licensing:** **ODbL v1.0**.
+9. **Reliability:** Public instance returned `HTTP 502 Bad Gateway` on `GET /api/status` during Phase 0 audit.
+10. **Availability status:** `NOT_YET_VERIFIED`
+11. **Limitations:** Public endpoint instability (`502` observed) plus shared rate/memory limits (`429`/`504`). Never call Overpass at application runtime.
+12. **Recommended use in Routify:** Attempt bounded Phase 1 extraction if healthy; otherwise clip `DS-07` (`india-latest.osm.pbf`) locally.
 
 ---
 
 ### DS-09: OpenStreetMap — PTNA (Public Transport Network Analysis)
-1. **Source name:** Public Transport Network Analysis (PTNA) for Ahmedabad
-2. **Official URL:** `https://ptna.openstreetmap.de/` (HTTP `200` verified)
+1. **Source name:** Public Transport Network Analysis (`ptna.openstreetmap.de`)
+2. **Official URL:** `https://ptna.openstreetmap.de/results/IN/`
 3. **Data category:** Open-Source Geographical QA
-4. **Available fields:** Validation reports on OSM bus/transit route relations, missing stop roles, broken route chains, and CSV route reference tables.
-5. **Download/access method:** Web inspection of PTNA Ahmedabad report pages.
-6. **Format:** HTML QA reports / OSM Wiki CSV reference lists.
-7. **Update frequency:** Periodic automated OSM audits.
-8. **Licensing:** ODbL v1.0 / open-source tooling.
-9. **Reliability:** High as a quality-audit tool for OSM completeness.
-10. **Availability status:** `VERIFIED_AVAILABLE`
-11. **Limitations:** QA/audit aid rather than an official schedule source.
-12. **Recommended use in Routify:** Identify OSM transit mapping gaps in Ahmedabad before relying on OSM stop/route relations.
+4. **Available fields:** Inspected `/results/IN/`: only `index.php` present; zero Ahmedabad transit QA reports or CSV route audits found.
+5. **Download/access method:** N/A (Ahmedabad not configured in active IN results).
+6. **Format:** N/A
+7. **Update frequency:** N/A
+8. **Licensing:** N/A
+9. **Reliability:** N/A for Ahmedabad.
+10. **Availability status:** `UNAVAILABLE`
+11. **Limitations:** Automated PTNA transit audit output for Ahmedabad does not exist on the public PTNA results server.
+12. **Recommended use in Routify:** Do **not** rely on PTNA for Phase 1 QA; perform OSM stop/route validation directly in Python in Phases 1–2.
 
 ---
 
 ### DS-10: Open Government Data (OGD) Platform India
-1. **Source name:** Open Government Data (OGD) Platform India (`data.gov.in`)
-2. **Official URL:** `https://www.data.gov.in/` (HTTP `200` verified)
+1. **Source name:** Open Government Data Platform India (`data.gov.in`)
+2. **Official URL:** `https://www.data.gov.in/`
 3. **Data category:** Government Open Data
-4. **Available fields:** Aggregated historical city bus metrics (e.g., 2015–2018 Ahmedabad bus fleet counts, Smart Cities Mission transport indicators).
-5. **Download/access method:** Web search and CSV/JSON/API download via `data.gov.in` catalog.
+4. **Available fields:** Historical aggregate city-level bus metrics reported in catalog search; not inspected down to individual downloadable files in Phase 0.
+5. **Download/access method:** Catalog search and CSV/JSON download.
 6. **Format:** CSV / JSON / XLS.
-7. **Update frequency:** Infrequent / historical annual snapshots.
+7. **Update frequency:** Historical / irregular.
 8. **Licensing:** Government Open Data License – India (GODL-India).
-9. **Reliability:** High for published historical totals; low currency for 2026 route-level operations.
+9. **Reliability:** Historical aggregate reference only.
 10. **Availability status:** `PARTIALLY_AVAILABLE`
-11. **Limitations:** Lacks granular stop-by-stop timetables, coordinates, or multimodal segment data.
-12. **Recommended use in Routify:** Contextual fleet/city-level reference statistics only; not usable as a routing graph.
+11. **Limitations:** Lacks stop coordinates, route-stop sequences, timetables, and current fare slabs.
+12. **Recommended use in Routify:** Optional contextual reference only; not usable for routing.
 
 ---
 
 ### DS-11: India Urban Data Exchange (IUDX)
-1. **Source name:** India Urban Data Exchange (IUDX)
+1. **Source name:** India Urban Data Exchange (`iudx.org.in`)
 2. **Official URL:** `https://iudx.org.in/`
-3. **Data category:** Government / Smart City Open Data Exchange
-4. **Available fields:** Standardized NGSI-LD / GTFS schemas where published by participating smart cities (Ahmedabad is a listed city; actual active public transit resource groups for Ahmedabad must be verified in the IUDX Catalogue).
-5. **Download/access method:** IUDX Catalogue search & authenticated API token (for restricted feeds).
+3. **Data category:** Smart City Data Exchange
+4. **Available fields:** Unknown for Ahmedabad transit until catalogue search/auth inspection in Phase 1.
+5. **Download/access method:** IUDX Catalogue & token-authenticated API.
 6. **Format:** JSON / NGSI-LD / GTFS.
-7. **Update frequency:** Depends on municipal data publisher.
-8. **Licensing:** IUDX Data Terms / municipal publisher license.
-9. **Reliability:** High when actively maintained by city ICCC; unknown active status for Ahmedabad transit.
+7. **Update frequency:** Unknown.
+8. **Licensing:** Municipal publisher / IUDX terms.
+9. **Reliability:** Unknown for Ahmedabad.
 10. **Availability status:** `NOT_YET_VERIFIED`
-11. **Limitations:** Real-time feeds typically require developer registration and authorization tokens.
-12. **Recommended use in Routify:** Check catalogue in Phase 1; do not block Phase 2 if Ahmedabad transit resources are gated or inactive.
+11. **Limitations:** May require developer registration or lack active Ahmedabad transit feeds.
+12. **Recommended use in Routify:** Quick Phase 1 catalogue check without making Phase 2 dependent on it.
 
 ---
 
-### DS-12: Official Real-Time Public Developer APIs (AMTS / BRTS / GMRC)
-1. **Source name:** Official Public REST APIs for AMTS, BRTS, and GMRC
-2. **Official URL:** N/A (none publicly published)
-3. **Data category:** Official Real-Time Transit APIs
-4. **Available fields:** None verified publicly accessible without private institutional partnership (ITMS/Amnex/GMRC internal systems).
-5. **Download/access method:** Unavailable to general public/academic third-party apps.
+### DS-12: Official Public Developer REST APIs (AMTS / BRTS / GMRC)
+1. **Source name:** Official Public Real-Time REST APIs for AMTS, BRTS, and GMRC
+2. **Official URL:** None published
+3. **Data category:** Official Live Telemetry APIs
+4. **Available fields:** None publicly available.
+5. **Download/access method:** None.
 6. **Format:** N/A
 7. **Update frequency:** N/A
-8. **Licensing:** Proprietary / internal municipal systems.
+8. **Licensing:** Proprietary internal systems.
 9. **Reliability:** N/A
 10. **Availability status:** `UNAVAILABLE`
-11. **Limitations:** Routify cannot assume live GPS bus/train positions or live arrival APIs.
-12. **Recommended use in Routify:** Explicitly design Routify around **deterministic schedule/headway-based calculations** and clearly label all outputs as schedule/assumption-based estimates.
+11. **Limitations:** No live GPS vehicle arrival or live delay APIs exist for public academic use.
+12. **Recommended use in Routify:** Routify models schedule/headway-based deterministic metrics only and never claims live transit arrival predictions.
 
 ---
 
-### DS-13: Academic & Mobility Research (CEPT University, ITDP India, WRI India)
-1. **Source name:** Published Urban Mobility Studies on Ahmedabad (CEPT, ITDP India, WRI India)
+### DS-13: Academic & Mobility Research (CEPT, ITDP India, WRI India)
+1. **Source name:** Published Urban Mobility Reports on Ahmedabad
 2. **Official URL:** `https://cept.ac.in/`, `https://www.itdp.in/`, `https://wri-india.org/`
-3. **Data category:** Academic / Urban Mobility Research
-4. **Available fields:** Reference parameters on Ahmedabad BRTS corridor design, transfer distances, commuter travel behavior, and peak-hour patterns.
-5. **Download/access method:** Published reports and PDFs.
+3. **Data category:** Academic / Policy Literature
+4. **Available fields:** Qualitative and aggregate urban transport planning parameters.
+5. **Download/access method:** Published reports / PDFs.
 6. **Format:** PDF / Web articles.
-7. **Update frequency:** Study-specific.
-8. **Licensing:** Academic citation / copyright terms of respective institutions.
-9. **Reliability:** High for methodological assumptions (e.g., walking speed ~4.5–4.8 km/h, reasonable transfer walk thresholds).
+7. **Update frequency:** Publication-specific.
+8. **Licensing:** Respective institutional copyright / academic citation.
+9. **Reliability:** High for planning methodology references.
 10. **Availability status:** `PARTIALLY_AVAILABLE`
-11. **Limitations:** Qualitative/aggregate research rather than stop-level tabular datasets.
-12. **Recommended use in Routify:** Grounding deterministic walking-speed, transfer-penalty, and peak-hour assumptions in Phase 1/7.
+11. **Limitations:** Not structured tabular network datasets.
+12. **Recommended use in Routify:** Reference walking-speed and urban transfer assumptions cleanly in documentation.
 
 ---
 
-### DS-14: Manual Field & Official Portal Transcription
-1. **Source name:** Routify Team Manual Collection & Official Portal Verification
-2. **Official URL:** Derived from DS-01, DS-02, DS-03 + physical stop observations in Ahmedabad
+### DS-14: Manual Official Portal & Field Collection
+1. **Source name:** Routify Team Manual Collection
+2. **Official URL:** Derived from official operator portals (`DS-03`, `DS-04`, `DS-05`) and direct Ahmedabad observations
 3. **Data category:** Manually Collected Data
-4. **Available fields:** Verified Metro station sequences and fare slabs, AMTS major trunk-route headways, BRTS–Metro–AMTS physical interchange walking distances (e.g., Ranip, Sabarmati/Motera, Kalupur, Apparel Park, Paldi/APMC corridors).
-5. **Download/access method:** Structured manual entry into versioned CSV templates with source citation and collection date.
+4. **Available fields:** GMRC Metro corridors, operational sections, station sequences, timetable variations, fare revisions, AMTS fare slabs, and physical interchange walking distances.
+5. **Download/access method:** Manual verification and transcription into structured CSVs with source URL, collection date, and effective date.
 6. **Format:** UTF-8 CSV.
-7. **Update frequency:** Curated per academic milestone.
-8. **Licensing:** Project-authored (`jlwebcraft/routify`).
-9. **Reliability:** High when cross-checked by two contributors against official maps/timetables and physical landmarks.
+7. **Update frequency:** Curated per project milestone.
+8. **Licensing:** Project-authored (`jlwebcraft/Routify`).
+9. **Reliability:** High when dual-verified against official pages/PDFs and documented with historical source records.
 10. **Availability status:** `MANUAL_COLLECTION_REQUIRED`
-11. **Limitations:** Labor-intensive; scope must focus on a well-documented representative Ahmedabad multimodal corridor/network rather than claiming 100% live coverage of all 385+ AMTS routes if unverified.
-12. **Recommended use in Routify:** Bridge verified gaps for Ahmedabad Metro schedules/fares and key multimodal interchange links.
+11. **Limitations:** Scope must remain realistic and strictly documented rather than extrapolating unverified routes.
+12. **Recommended use in Routify:** Primary path to build the verified Ahmedabad Metro dataset, AMTS fare rules, and multimodal transfer links in Phase 1.
 
 ---
 
-### DS-15: Routify Deterministic Synthetic Demonstration Dataset
-1. **Source name:** Routify Synthetic Data Generator (Phase 2 Deliverable)
-2. **Official URL:** Internal (`data/synthetic/` — generated by reproducible Python script with fixed RNG seed)
+### DS-15: Routify Deterministic Synthetic Dataset
+1. **Source name:** Routify Synthetic Demonstration Generator
+2. **Official URL:** Internal (`data/synthetic/` — planned for Phase 2)
 3. **Data category:** Synthetic Demonstration Data
-4. **Available fields:** Simulated commuter profiles, historical journey logs, peak/off-peak headway perturbation scenarios, and stress-test routes.
-5. **Download/access method:** Generated locally via deterministic Python scripts (`numpy.random.default_rng(seed)`).
-6. **Format:** UTF-8 CSV / JSON + SQL seed scripts.
-7. **Update frequency:** Regenerable deterministically on demand.
-8. **Licensing:** Project-authored (`jlwebcraft/routify`).
-9. **Reliability:** Reproducible for testing and analytics demonstration; **not** empirical commuter telemetry.
-10. **Availability status:** `VERIFIED_AVAILABLE` (by design in Phase 2)
-11. **Limitations:** Must never be presented as real commuter ridership data; strictly flagged with `data_origin = 'synthetic'`.
-12. **Recommended use in Routify:** Populate analytics, scenario simulation, unit/integration tests, and Streamlit visualizations without fabricating real-world performance claims.
+4. **Available fields:** Simulated journey logs, headway perturbation scenarios, and scenario test fixtures.
+5. **Download/access method:** Reproducible Python script with fixed RNG seed (`seed=42`).
+6. **Format:** UTF-8 CSV.
+7. **Update frequency:** Regenerable deterministically.
+8. **Licensing:** Project-authored (`jlwebcraft/Routify`).
+9. **Reliability:** Reproducible demonstration data only; **not** empirical commuter behavior.
+10. **Availability status:** `NOT_YET_VERIFIED` *(Planned for Phase 2; does not exist yet in Phase 0)*
+11. **Limitations:** Must never be presented as real commuter data or mixed into measured/scheduled analytics series without explicit `synthetic` labels.
+12. **Recommended use in Routify:** Populate scenario simulation and stress tests in Phases 7–9.
