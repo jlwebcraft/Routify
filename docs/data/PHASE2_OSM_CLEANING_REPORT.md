@@ -1,7 +1,7 @@
 # Phase 2 OpenStreetMap (OSM) Cleaning Report
 
 - **Phase:** Phase 2 — Data Cleaning and Preparation
-- **Script:** `scripts/data/clean_osm.py` (v1.0.0)
+- **Script:** `scripts/data/clean_osm.py` (v1.1.0)
 - **Raw Inputs:**
   - `data/raw/osm/ahmedabad_osm_transit.json`
   - `data/raw/osm/ahmedabad_osm_walking.json`
@@ -52,17 +52,33 @@ Non-additive overlapping tag occurrences (do **not** sum across rows):
 - **Detected spatial duplicate pairs (`< 25 m`):** **115 pairs** written to `data/processed/reports/osm_transit_duplicates.csv`.
 - **Interpretation:** Most pairs represent valid dual OSM representations (such as a `stop_position` on the street centerline paired with a nearby `bus_stop` / `platform` node, or opposing Metro platform/entrance nodes) rather than errors. Original OSM IDs are preserved untouched.
 
+### 1.4 Feature Verification Metadata Separation (`v1.0.0` → `v1.1.0` Correction)
+- **Previous Behavior:** `v1.0.0` emitted `"verification_status": "VERIFIED"` on all 445 extracted OSM features merely because the Overpass response parsed successfully.
+- **Corrected Behavior:** Downloading a community-mapped OSM feature confirms extract presence and geometry, **not** independent physical identity verification. `osm_transit_features.csv` now separates three explicit metadata dimensions:
+  - `source_extraction_status = EXTRACTED_VALID` (`445/445`)
+  - `geographic_validity = IN_STUDY_AREA` (`445/445`, `0` outside bounds)
+  - `identity_verification_status = OSM_COMMUNITY_UNVERIFIED` (`445/445`)
+
 ---
 
 ## 2. GTFS / Metro Candidate Matching (`osm_gtfs_metro_matches.csv`)
 
-OSM transit elements were screened against cleaned AMTS/AJL GTFS stops and operational Metro stations using geographic proximity and normalized name similarity. **No GTFS or Metro identifiers were invented or merged into OSM records.**
+### 2.1 Targeted Correction (`v1.0.0` → `v1.1.0`)
+- **Previous Behavior:** `v1.0.0` matched Metro OSM `METRO_STATION` features via normalized names and substring fallback and assigned `STRONG_NAME_AND_GEO_MATCH` with blank `distance_m`, even though GMRC's `metro_stations.csv` contains zero station coordinates.
+- **Corrected Behavior:** `match_metro_candidates` uses strict `norm_name` + documented explicit alias rules (`METRO_EXPLICIT_ALIASES`, zero unsafe substring guesses), requires independent target coordinates to perform Haversine verification against `METRO_GEO_THRESHOLD_M = 250.0 m`, detects ambiguous/duplicate candidate matches (`POSSIBLE_MATCH_REQUIRES_REVIEW`), and assigns **`NAME_MATCH_GEO_UNVERIFIED`** whenever independent target coordinates are absent. `match_gtfs_bus_candidates` evaluates real GTFS stop coordinates against `BUS_STRONG_GEO_THRESHOLD_M = 100.0 m` (search radius `250.0 m`) and checks multi-stop ambiguity. **No station coordinates or identifiers are fabricated.**
 
-| Matching Confidence Category | Count | Interpretation |
-|---|---:|---|
-| `STRONG_NAME_AND_GEO_MATCH` | 108 | Strong geographic proximity and normalized name agreement |
-| `POSSIBLE_MATCH_REQUIRES_REVIEW` | 92 | Geographic or partial name similarity requiring manual verification |
-| `UNMATCHED` | 49 | No high-confidence GTFS/Metro counterpart within screening radius |
+### 2.2 Updated Confidence Counts (`249` Candidate Evaluations)
+
+| Target Dataset | Confidence Category | Count | Geographic Evidence (`geo_verified`) |
+|---|---|---:|---|
+| `metro_stations` (`53` OSM features) | `NAME_MATCH_GEO_UNVERIFIED` | **53** | `false` (`metro_stations.csv` has no coordinates; all `53` matched by exact name or documented alias) |
+| `metro_stations` (`53` OSM features) | `STRONG_NAME_AND_GEO_MATCH` | **0** | Independent Metro coordinates unavailable |
+| `gtfs_stops` (`196` OSM features) | `STRONG_NAME_AND_GEO_MATCH` | **59** | `true` (`distance_m <= 100.0 m`, unique name & coordinate agreement) |
+| `gtfs_stops` (`196` OSM features) | `POSSIBLE_MATCH_REQUIRES_REVIEW` | **93** | `true` (geo-only, name-only, or multi-stop ambiguity within `250.0 m`) |
+| `gtfs_stops` (`196` OSM features) | `UNMATCHED` | **44** | `false` (no matching GTFS stop within `250.0 m` + name check) |
+| **All Targets Combined (`249`)** | **Geographically Verified (`geo_verified = true`)** | **152** | `59` strong GTFS + `93` reviewable GTFS candidates |
+| **All Targets Combined (`249`)** | **Name-Only / Geo-Unverified (`geo_verified = false`)** | **53** | Metro name/alias matches awaiting independent coordinate verification |
+| **All Targets Combined (`249`)** | **Unmatched (`UNMATCHED`)** | **44** | Bus/platform OSM features without qualifying GTFS match |
 
 ---
 

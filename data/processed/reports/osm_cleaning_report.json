@@ -1,6 +1,6 @@
 {
   "transformation_script": "scripts/data/clean_osm.py",
-  "transformation_version": "1.0.0",
+  "transformation_version": "1.1.0",
   "odbl_attribution": "Map data (c) OpenStreetMap contributors, ODbL v1.0",
   "transit": {
     "raw_elements": 445,
@@ -29,11 +29,37 @@
       "railway=platform": 24
     },
     "spatial_duplicate_pairs_lt_25m": 115,
+    "feature_verification_metadata": {
+      "source_extraction_status": {
+        "EXTRACTED_VALID": 445
+      },
+      "geographic_validity": {
+        "IN_STUDY_AREA": 445
+      },
+      "identity_verification_status": {
+        "OSM_COMMUNITY_UNVERIFIED": 445
+      },
+      "note": "OSM Overpass extraction confirms community map presence and bounding-box geometry only; not independent physical station verification."
+    },
     "matching_confidence_counts": {
-      "POSSIBLE_MATCH_REQUIRES_REVIEW": 92,
-      "STRONG_NAME_AND_GEO_MATCH": 108,
-      "UNMATCHED": 49
-    }
+      "POSSIBLE_MATCH_REQUIRES_REVIEW": 93,
+      "NAME_MATCH_GEO_UNVERIFIED": 53,
+      "STRONG_NAME_AND_GEO_MATCH": 59,
+      "UNMATCHED": 44
+    },
+    "matching_by_target_dataset": {
+      "metro_stations": {
+        "NAME_MATCH_GEO_UNVERIFIED": 53
+      },
+      "gtfs_stops": {
+        "POSSIBLE_MATCH_REQUIRES_REVIEW": 93,
+        "STRONG_NAME_AND_GEO_MATCH": 59,
+        "UNMATCHED": 44
+      }
+    },
+    "geo_verified_matches_count": 152,
+    "metro_geo_threshold_m": 250.0,
+    "bus_strong_geo_threshold_m": 100.0
   },
   "walking_network": {
     "raw_ways": 2570,

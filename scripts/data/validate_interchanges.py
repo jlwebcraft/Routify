@@ -9,7 +9,7 @@ from collections import defaultdict
 from heapq import heappop, heappush
 from pathlib import Path
 
-TRANSFORMATION_VERSION = "1.0.0"
+TRANSFORMATION_VERSION = "1.1.0"
 STUDY_LAT_MIN, STUDY_LAT_MAX = 22.80, 23.36
 STUDY_LON_MIN, STUDY_LON_MAX = 72.24, 72.88
 
@@ -69,6 +69,13 @@ def _dijkstra_walk_detail(
                         cur = parent[cur]
                         path_nodes.append(cur)
                     path_nodes.reverse()
+                    origin_snap_ids = {nid for _, nid in snaps1}
+                    dest_snap_ids = {nid for _, nid in snaps2}
+                    connects_endpoints = (
+                        len(path_nodes) >= 1
+                        and path_nodes[0] in origin_snap_ids
+                        and path_nodes[-1] in dest_snap_ids
+                    )
                     in_bounds = all(
                         STUDY_LAT_MIN <= nodes[nid][0] <= STUDY_LAT_MAX
                         and STUDY_LON_MIN <= nodes[nid][1] <= STUDY_LON_MAX
@@ -81,6 +88,7 @@ def _dijkstra_walk_detail(
                         "snap_dest_m": round(target_map[u], 1),
                         "total_m": round(total, 1),
                         "path_node_count": len(path_nodes),
+                        "path_connects_endpoints": connects_endpoints,
                         "path_in_study_area": in_bounds,
                     }
                 break
@@ -96,6 +104,142 @@ def _dijkstra_walk_detail(
     return best_overall or {"connected": False, "reason": "disconnected_components"}
 
 
+def evaluate_interchange_hub(
+    row: dict[str, str],
+    gtfs_stops: dict[str, dict[str, str]],
+    osm_feats: dict[str, dict[str, str]],
+    walk_nodes: dict[int, tuple[float, float]],
+    adj: dict[int, list[tuple[int, float]]],
+) -> dict[str, str]:
+    """Evaluate a single transfer-hub candidate and enforce explicit routing eligibility rules."""
+    oid = row["origin_stop_id"].strip()
+    did = row["destination_stop_id"].strip()
+    omode = row["origin_mode"].strip()
+    dmode = row["destination_mode"].strip()
+    method = row["distance_measurement_method"].strip()
+    raw_dist = float(row["walking_distance_m"].strip())
+
+    o_stop = gtfs_stops.get(oid)
+    origin_exists = o_stop is not None
+    if did.startswith(("node/", "way/", "relation/")):
+        d_obj = osm_feats.get(did)
+        dest_type = "OSM_FEATURE"
+        dest_exists = d_obj is not None
+        dlat_s = (d_obj or {}).get("latitude", "")
+        dlon_s = (d_obj or {}).get("longitude", "")
+    else:
+        d_obj = gtfs_stops.get(did)
+        dest_type = "GTFS_STOP"
+        dest_exists = d_obj is not None
+        dlat_s = (d_obj or {}).get("stop_lat", "")
+        dlon_s = (d_obj or {}).get("stop_lon", "")
+
+    try:
+        olat = float(o_stop["stop_lat"]) if (o_stop and o_stop.get("stop_lat")) else None
+        olon = float(o_stop["stop_lon"]) if (o_stop and o_stop.get("stop_lon")) else None
+    except ValueError:
+        olat, olon = None, None
+    try:
+        dlat = float(dlat_s) if dlat_s else None
+        dlon = float(dlon_s) if dlon_s else None
+    except ValueError:
+        dlat, dlon = None, None
+
+    endpoints_valid = (
+        origin_exists
+        and dest_exists
+        and olat is not None
+        and olon is not None
+        and dlat is not None
+        and dlon is not None
+        and (STUDY_LAT_MIN <= olat <= STUDY_LAT_MAX and STUDY_LON_MIN <= olon <= STUDY_LON_MAX)
+        and (STUDY_LAT_MIN <= dlat <= STUDY_LAT_MAX and STUDY_LON_MIN <= dlon <= STUDY_LON_MAX)
+    )
+
+    hav = round(haversine_m(olat, olon, dlat, dlon), 1) if (olat is not None and dlat is not None) else None
+
+    if not endpoints_valid:
+        recalc_net = None
+        ratio = None
+        snap_total = None
+        path_connects = False
+        path_in_study = False
+        val_status = "INVALID_MISSING_ENDPOINTS"
+        routing_eligible = "false"
+        eligibility_policy = "INELIGIBLE_INVALID_ENDPOINTS"
+        meas_type = "estimated"
+        reason = "Missing or invalid endpoint stop/feature record or out-of-bounds endpoint coordinates; ineligible for routing"
+    elif method == "OSM_NETWORK_DERIVED":
+        net = _dijkstra_walk_detail(walk_nodes, adj, olat, olon, dlat, dlon)
+        net_connected = bool(net.get("connected"))
+        path_connects = bool(net.get("path_connects_endpoints", False))
+        path_in_study = bool(net.get("path_in_study_area", False))
+        recalc_net = net.get("total_m") if net_connected else None
+        ratio = round(recalc_net / hav, 2) if (recalc_net is not None and hav and hav > 0) else None
+        snap_total = round((net.get("snap_origin_m", 0.0) + net.get("snap_dest_m", 0.0)), 1) if net_connected else None
+
+        # Flag suspicious snap-dominated detours, missing arterial crossings, disconnected paths, or out-of-bounds paths
+        is_suspicious = (
+            not net_connected
+            or not path_connects
+            or not path_in_study
+            or (ratio is not None and ratio > 2.5)
+            or (hav is not None and hav < 25.0 and recalc_net is not None and recalc_net > 60.0)
+        )
+        if is_suspicious:
+            val_status = "REQUIRES_REVIEW"
+            routing_eligible = "false"
+            eligibility_policy = "INELIGIBLE_REQUIRES_REVIEW"
+            reason = (
+                f"Snap-overhead/detour anomaly or disconnected path: Haversine={hav}m vs OSM path={recalc_net}m "
+                f"(ratio={ratio}x, snap_sum={snap_total}m; missing arterial crossing edge forces detour or disconnection)"
+            )
+        else:
+            val_status = "VALIDATED_NETWORK_PATH"
+            routing_eligible = "true"
+            eligibility_policy = "ELIGIBLE_VERIFIED_NETWORK_EDGE"
+            reason = f"Connected OSM footway path verified in study area (ratio={ratio}x, snap_sum={snap_total}m)"
+        meas_type = "estimated"
+    else:
+        recalc_net = None
+        ratio = None
+        snap_total = None
+        path_connects = False
+        path_in_study = False
+        val_status = "VALID_FALLBACK_ESTIMATE"
+        routing_eligible = "false"
+        eligibility_policy = "FALLBACK_POLICY_ONLY_NOT_NETWORK_EDGE"
+        meas_type = "estimated"
+        reason = "Fallback straight-line Haversine estimate (never labeled measured or verified network edge); usable only under explicit fallback policy"
+
+    return {
+        "origin_stop_id": oid,
+        "origin_stop_name": row["origin_stop_name"].strip(),
+        "origin_mode": omode,
+        "origin_gtfs_exists": "true" if origin_exists else "false",
+        "destination_stop_id": did,
+        "destination_stop_name": row["destination_stop_name"].strip(),
+        "destination_mode": dmode,
+        "destination_record_type": dest_type,
+        "destination_exists": "true" if dest_exists else "false",
+        "raw_distance_m": f"{raw_dist:.1f}",
+        "recalculated_haversine_m": "" if hav is None else f"{hav:.1f}",
+        "recalculated_osm_network_m": "" if recalc_net is None else f"{recalc_net:.1f}",
+        "snap_overhead_m": "" if snap_total is None else f"{snap_total:.1f}",
+        "network_to_haversine_ratio": "" if ratio is None else f"{ratio:.2f}",
+        "path_connects_endpoints": "true" if path_connects else "false",
+        "path_in_study_area": "true" if path_in_study else "false",
+        "distance_measurement_method": method,
+        "measurement_type": meas_type,
+        "validation_status": val_status,
+        "routing_eligible": routing_eligible,
+        "routing_eligibility_policy": eligibility_policy,
+        "validation_notes": reason,
+        "data_origin": "manual_verified",
+        "source_record_id": "SRC_TRANSFER_HUBS_20261218",
+    }
+
+
 def validate_interchanges(root: Path) -> dict:
     """Validate all 15 Phase 1 transfer hubs without modifying raw records."""
     hubs_csv = root / "data" / "raw" / "manual" / "interchange_hubs.csv"
@@ -109,102 +253,24 @@ def validate_interchanges(root: Path) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     rep_dir.mkdir(parents=True, exist_ok=True)
 
-    gtfs_stops = {r["stop_id"]: r for r in csv.DictReader(gtfs_stops_csv.open(encoding="utf-8"))}
-    osm_feats = {r["osm_uid"]: r for r in csv.DictReader(osm_transit_csv.open(encoding="utf-8"))}
-    walk_nodes = {int(r["node_id"]): (float(r["latitude"]), float(r["longitude"])) for r in csv.DictReader(osm_nodes_csv.open(encoding="utf-8"))}
+    with gtfs_stops_csv.open(encoding="utf-8") as f:
+        gtfs_stops = {r["stop_id"]: r for r in csv.DictReader(f)}
+    with osm_transit_csv.open(encoding="utf-8") as f:
+        osm_feats = {r["osm_uid"]: r for r in csv.DictReader(f)}
+    with osm_nodes_csv.open(encoding="utf-8") as f:
+        walk_nodes = {int(r["node_id"]): (float(r["latitude"]), float(r["longitude"])) for r in csv.DictReader(f)}
     adj = defaultdict(list)
-    for e in csv.DictReader(osm_edges_csv.open(encoding="utf-8")):
-        u, v, w = int(e["u_node_id"]), int(e["v_node_id"]), float(e["length_m"])
-        adj[u].append((v, w))
-        adj[v].append((u, w))
+    with osm_edges_csv.open(encoding="utf-8") as f:
+        for e in csv.DictReader(f):
+            u, v, w = int(e["u_node_id"]), int(e["v_node_id"]), float(e["length_m"])
+            adj[u].append((v, w))
+            adj[v].append((u, w))
 
-    raw_hubs = list(csv.DictReader(hubs_csv.open(encoding="utf-8")))
-    validated = []
-    review_items = []
+    with hubs_csv.open(encoding="utf-8") as f:
+        raw_hubs = list(csv.DictReader(f))
 
-    for row in raw_hubs:
-        oid = row["origin_stop_id"].strip()
-        did = row["destination_stop_id"].strip()
-        omode = row["origin_mode"].strip()
-        dmode = row["destination_mode"].strip()
-        method = row["distance_measurement_method"].strip()
-        raw_dist = float(row["walking_distance_m"].strip())
-
-        o_stop = gtfs_stops.get(oid)
-        origin_exists = o_stop is not None
-        if did.startswith(("node/", "way/")):
-            d_obj = osm_feats.get(did)
-            dest_type = "OSM_FEATURE"
-            dest_exists = d_obj is not None
-            dlat = float(d_obj["latitude"]) if d_obj else None
-            dlon = float(d_obj["longitude"]) if d_obj else None
-        else:
-            d_obj = gtfs_stops.get(did)
-            dest_type = "GTFS_STOP"
-            dest_exists = d_obj is not None
-            dlat = float(d_obj["stop_lat"]) if d_obj else None
-            dlon = float(d_obj["stop_lon"]) if d_obj else None
-
-        olat = float(o_stop["stop_lat"]) if o_stop else None
-        olon = float(o_stop["stop_lon"]) if o_stop else None
-
-        hav = round(haversine_m(olat, olon, dlat, dlon), 1) if (olat is not None and dlat is not None) else None
-
-        if method == "OSM_NETWORK_DERIVED":
-            net = _dijkstra_walk_detail(walk_nodes, adj, olat, olon, dlat, dlon)
-            net_connected = bool(net.get("connected"))
-            recalc_net = net.get("total_m") if net_connected else None
-            ratio = round(recalc_net / hav, 2) if (recalc_net is not None and hav and hav > 0) else None
-            snap_total = round((net.get("snap_origin_m", 0.0) + net.get("snap_dest_m", 0.0)), 1) if net_connected else None
-
-            # Flag suspicious snap-dominated or high-ratio detours (including Jhansi ni Rani 3.8m vs 199.6m)
-            is_suspicious = (
-                not net_connected
-                or not net.get("path_in_study_area", False)
-                or (ratio is not None and ratio > 2.5)
-                or (hav is not None and hav < 25.0 and recalc_net is not None and recalc_net > 60.0)
-            )
-            val_status = "REQUIRES_REVIEW" if is_suspicious else "VALIDATED_NETWORK_PATH"
-            meas_type = "estimated"  # OSM footway snap/graph distance is still geometric estimate, not physical tape-measured
-            reason = (
-                f"Snap-overhead/detour anomaly: Haversine={hav}m vs OSM path={recalc_net}m (ratio={ratio}x, snap_sum={snap_total}m; missing arterial crossing edge forces detour to nearest footway)"
-                if is_suspicious
-                else f"Connected OSM footway path verified in study area (ratio={ratio}x, snap_sum={snap_total}m)"
-            )
-        else:
-            net_connected = False
-            recalc_net = None
-            ratio = None
-            snap_total = None
-            val_status = "VALID_FALLBACK_ESTIMATE"
-            meas_type = "estimated"
-            reason = "Fallback straight-line Haversine estimate (never labeled measured); dedicated OSM footway disconnected within 150m"
-
-        out_row = {
-            "origin_stop_id": oid,
-            "origin_stop_name": row["origin_stop_name"].strip(),
-            "origin_mode": omode,
-            "origin_gtfs_exists": "true" if origin_exists else "false",
-            "destination_stop_id": did,
-            "destination_stop_name": row["destination_stop_name"].strip(),
-            "destination_mode": dmode,
-            "destination_record_type": dest_type,
-            "destination_exists": "true" if dest_exists else "false",
-            "raw_distance_m": f"{raw_dist:.1f}",
-            "recalculated_haversine_m": "" if hav is None else f"{hav:.1f}",
-            "recalculated_osm_network_m": "" if recalc_net is None else f"{recalc_net:.1f}",
-            "snap_overhead_m": "" if snap_total is None else f"{snap_total:.1f}",
-            "network_to_haversine_ratio": "" if ratio is None else f"{ratio:.2f}",
-            "distance_measurement_method": method,
-            "measurement_type": meas_type,
-            "validation_status": val_status,
-            "validation_notes": reason,
-            "data_origin": "manual_verified",
-            "source_record_id": "SRC_TRANSFER_HUBS_20261218",
-        }
-        validated.append(out_row)
-        if val_status == "REQUIRES_REVIEW":
-            review_items.append(out_row)
+    validated = [evaluate_interchange_hub(row, gtfs_stops, osm_feats, walk_nodes, adj) for row in raw_hubs]
+    review_items = [r for r in validated if r["validation_status"] == "REQUIRES_REVIEW"]
 
     with (out_dir / "validated_interchanges.csv").open("w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(validated[0].keys()))
@@ -219,6 +285,15 @@ def validate_interchanges(root: Path) -> dict:
         "haversine_fallback_count": sum(1 for r in validated if r["distance_measurement_method"] == "HAVERSINE_FALLBACK_ESTIMATE"),
         "validated_network_paths": sum(1 for r in validated if r["validation_status"] == "VALIDATED_NETWORK_PATH"),
         "requires_review_count": len(review_items),
+        "invalid_missing_endpoints_count": sum(1 for r in validated if r["validation_status"] == "INVALID_MISSING_ENDPOINTS"),
+        "routing_eligible_count": sum(1 for r in validated if r["routing_eligible"] == "true"),
+        "routing_ineligible_count": sum(1 for r in validated if r["routing_eligible"] == "false"),
+        "routing_eligibility_policy_counts": {
+            "ELIGIBLE_VERIFIED_NETWORK_EDGE": sum(1 for r in validated if r["routing_eligibility_policy"] == "ELIGIBLE_VERIFIED_NETWORK_EDGE"),
+            "FALLBACK_POLICY_ONLY_NOT_NETWORK_EDGE": sum(1 for r in validated if r["routing_eligibility_policy"] == "FALLBACK_POLICY_ONLY_NOT_NETWORK_EDGE"),
+            "INELIGIBLE_REQUIRES_REVIEW": sum(1 for r in validated if r["routing_eligibility_policy"] == "INELIGIBLE_REQUIRES_REVIEW"),
+            "INELIGIBLE_INVALID_ENDPOINTS": sum(1 for r in validated if r["routing_eligibility_policy"] == "INELIGIBLE_INVALID_ENDPOINTS"),
+        },
         "requires_review_items": [
             {
                 "origin": f"{r['origin_stop_id']} ({r['origin_stop_name']})",
@@ -227,6 +302,7 @@ def validate_interchanges(root: Path) -> dict:
                 "network_m": r["recalculated_osm_network_m"],
                 "ratio": r["network_to_haversine_ratio"],
                 "snap_overhead_m": r["snap_overhead_m"],
+                "routing_eligible": r["routing_eligible"],
                 "reason": r["validation_notes"],
             }
             for r in review_items

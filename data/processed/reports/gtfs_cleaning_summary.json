@@ -1,6 +1,6 @@
 {
   "transformation_script": "scripts/data/clean_gtfs.py",
-  "transformation_version": "1.0.0",
+  "transformation_version": "1.1.0",
   "raw_compat_counts": {
     "agencies": 3,
     "routes": 639,
@@ -48,15 +48,17 @@
     "duplicate_trip_ids": 0,
     "broken_trip_refs": 0,
     "broken_stop_time_refs": 0,
-    "time_classifications": {
+    "time_syntax_classifications": {
       "VALID_STANDARD": 640382,
-      "SUSPICIOUS_INTERPRETABLE": 1242,
-      "VALID_EXTENDED_SERVICE_DAY": 52,
-      "INVALID_UNPARSEABLE": 665
+      "VALID_EXTENDED_SERVICE_DAY": 1959
+    },
+    "contextual_timing_statuses": {
+      "CONTEXT_NORMAL": 636472,
+      "CONTEXT_SUSPICIOUS_DURATION": 5869
     },
     "sequence_violations": 0,
     "time_order_violations": 0,
-    "implausible_long_trips": 44,
+    "suspicious_duration_trips": 79,
     "repeated_stop_trips_info": 1268,
     "ajl_stops_missing_area_mapping": [
       {

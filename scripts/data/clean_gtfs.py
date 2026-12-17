@@ -11,7 +11,8 @@ import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
-TRANSFORMATION_VERSION = "1.0.0"
+TRANSFORMATION_VERSION = "1.1.0"
+MAX_PLAUSIBLE_TRIP_DURATION_SEC = 14400  # 4 hours upper bound for a single urban bus trip
 
 # Study-area screening bounds (Ahmedabad–Gandhinagar widened per Phase 1 audit)
 STUDY_LAT_MIN, STUDY_LAT_MAX = 22.80, 23.36
@@ -31,29 +32,115 @@ PROVENANCE_GTFS = {
 
 
 def parse_gtfs_time_seconds(time_str: str) -> tuple[int | None, str]:
-    """Parse GTFS HH:MM:SS into integer seconds since service-day origin without wrapping >=24h.
+    """Parse GTFS H:MM:SS / HH:MM:SS into total seconds since service-day origin without wrapping >=24h.
 
-    Classification categories:
-      - VALID_STANDARD: 0 <= sec < 86400
-      - VALID_EXTENDED_SERVICE_DAY: 86400 <= sec < 108000 (24:00:00..29:59:59)
-      - SUSPICIOUS_INTERPRETABLE: 108000 <= sec < 172800 (30:00:00..47:59:59)
-      - INVALID_UNPARSEABLE: empty, malformed, negative, or >= 172800 (>=48h)
+    Follows GTFS specification syntax (non-negative integer hours, 00..59 min, 00..59 sec)
+    without imposing arbitrary 30h or 48h hour cutoffs:
+      - VALID_STANDARD: syntactically valid and 0 <= sec < 86400 (00:00:00..23:59:59)
+      - VALID_EXTENDED_SERVICE_DAY: syntactically valid and sec >= 86400 (>= 24:00:00)
+      - INVALID_SYNTAX: empty, malformed, negative, or out-of-range minutes/seconds
     """
     raw = (time_str or "").strip()
     if not raw:
-        return None, "INVALID_UNPARSEABLE"
+        return None, "INVALID_SYNTAX"
     m = GTFS_TIME_RE.match(raw)
     if not m:
-        return None, "INVALID_UNPARSEABLE"
+        return None, "INVALID_SYNTAX"
     hh, mm, ss = int(m.group(1)), int(m.group(2)), int(m.group(3))
     total = hh * 3600 + mm * 60 + ss
     if total < 86400:
         return total, "VALID_STANDARD"
-    if total < 108000:
-        return total, "VALID_EXTENDED_SERVICE_DAY"
-    if total < 172800:
-        return total, "SUSPICIOUS_INTERPRETABLE"
-    return None, "INVALID_UNPARSEABLE"
+    return total, "VALID_EXTENDED_SERVICE_DAY"
+
+
+def _worst_time_class(c1: str, c2: str) -> str:
+    rank = {
+        "VALID_STANDARD": 0,
+        "VALID_EXTENDED_SERVICE_DAY": 1,
+        "INVALID_SYNTAX": 2,
+    }
+    return c1 if rank[c1] >= rank[c2] else c2
+
+
+def assess_trip_timing_context(
+    rows: list[dict],
+    max_plausible_duration_sec: int = MAX_PLAUSIBLE_TRIP_DURATION_SEC,
+) -> list[dict]:
+    """Assess stop-time rows in full trip context (sequence, chronology, and elapsed duration).
+
+    Syntactically valid extended times (>=24:00:00) are preserved with exact integer seconds;
+    contextual anomalies are flagged without discarding timing values.
+    """
+    rows.sort(key=lambda x: x["stop_sequence"])
+    trip_anomalies: list[dict] = []
+    if not rows:
+        return trip_anomalies
+
+    tid = rows[0]["trip_id"]
+    seqs = [r["stop_sequence"] for r in rows]
+    has_seq_error = len(seqs) != len(set(seqs)) or any(seqs[i] >= seqs[i + 1] for i in range(len(seqs) - 1))
+    if has_seq_error:
+        trip_anomalies.append({"trip_id": tid, "anomaly_type": "SEQUENCE_ERROR", "detail": f"seqs={seqs[:5]}"})
+
+    prev_dep = -1
+    has_chronology_issue = False
+    for r in rows:
+        a_sec = r["arrival_sec"]
+        d_sec = r["departure_sec"]
+        row_syntax = r["time_syntax_class"]
+        if row_syntax == "INVALID_SYNTAX" or not isinstance(a_sec, int) or not isinstance(d_sec, int):
+            r["contextual_timing_status"] = "CONTEXT_SYNTAX_INVALID"
+            trip_anomalies.append({
+                "trip_id": tid,
+                "anomaly_type": "INVALID_SYNTAX",
+                "detail": f"seq={r['stop_sequence']} arr={r['arrival_time']} dep={r['departure_time']}",
+            })
+            continue
+
+        row_chron_bad = False
+        if d_sec < a_sec:
+            row_chron_bad = True
+            has_chronology_issue = True
+            trip_anomalies.append({
+                "trip_id": tid,
+                "anomaly_type": "CHRONOLOGY_DWELL_REGRESSION",
+                "detail": f"seq={r['stop_sequence']} arr={r['arrival_time']} dep={r['departure_time']}",
+            })
+        if a_sec < prev_dep:
+            row_chron_bad = True
+            has_chronology_issue = True
+            trip_anomalies.append({
+                "trip_id": tid,
+                "anomaly_type": "CHRONOLOGY_STOP_REGRESSION",
+                "detail": f"seq={r['stop_sequence']} arr={r['arrival_time']} prev_dep_sec={prev_dep}",
+            })
+        prev_dep = d_sec
+        r["contextual_timing_status"] = "CONTEXT_CHRONOLOGY_INCONSISTENT" if row_chron_bad else "CONTEXT_NORMAL"
+
+    first_sec = rows[0]["departure_sec"]
+    last_sec = rows[-1]["arrival_sec"]
+    if isinstance(first_sec, int) and isinstance(last_sec, int):
+        dur_sec = last_sec - first_sec
+        if dur_sec < 0 and not has_chronology_issue:
+            trip_anomalies.append({
+                "trip_id": tid,
+                "anomaly_type": "CHRONOLOGY_NEGATIVE_DURATION",
+                "detail": f"duration_sec={dur_sec}",
+            })
+            for r in rows:
+                if r["contextual_timing_status"] == "CONTEXT_NORMAL":
+                    r["contextual_timing_status"] = "CONTEXT_CHRONOLOGY_INCONSISTENT"
+        elif dur_sec > max_plausible_duration_sec:
+            trip_anomalies.append({
+                "trip_id": tid,
+                "anomaly_type": "SUSPICIOUS_TRIP_DURATION",
+                "detail": f"duration_sec={dur_sec} start={rows[0]['departure_time']} end={rows[-1]['arrival_time']}",
+            })
+            for r in rows:
+                if r["contextual_timing_status"] == "CONTEXT_NORMAL":
+                    r["contextual_timing_status"] = "CONTEXT_SUSPICIOUS_DURATION"
+
+    return trip_anomalies
 
 
 def classify_stop_geography(lat_str: str, lon_str: str) -> tuple[float | None, float | None, str]:
@@ -100,14 +187,7 @@ def _write_csv(path: Path, fieldnames: list[str], rows: list[dict]) -> None:
         writer.writerows(rows)
 
 
-def _worst_time_class(c1: str, c2: str) -> str:
-    rank = {
-        "VALID_STANDARD": 0,
-        "VALID_EXTENDED_SERVICE_DAY": 1,
-        "SUSPICIOUS_INTERPRETABLE": 2,
-        "INVALID_UNPARSEABLE": 3,
-    }
-    return c1 if rank[c1] >= rank[c2] else c2
+# End of helper section; time classification helper moved above near parse_gtfs_time_seconds.
 
 
 def clean_gtfs(root: Path) -> dict:
@@ -381,7 +461,8 @@ def clean_gtfs(root: Path) -> dict:
         retained_stop_times = []
         excluded_stop_times_count = 0
         broken_st_refs = 0
-        time_class_counts = Counter()
+        syntax_class_counts = Counter()
+        contextual_status_counts = Counter()
         trip_groups = defaultdict(list)
 
         for st in stop_times_raw:
@@ -397,10 +478,8 @@ def clean_gtfs(root: Path) -> dict:
             dep_raw = st.get("departure_time", "").strip()
             arr_sec, arr_cls = parse_gtfs_time_seconds(arr_raw)
             dep_sec, dep_cls = parse_gtfs_time_seconds(dep_raw)
-            row_cls = _worst_time_class(arr_cls, dep_cls)
-            if arr_sec is not None and dep_sec is not None and dep_sec < arr_sec:
-                row_cls = "INVALID_UNPARSEABLE"
-            time_class_counts[row_cls] += 1
+            syntax_cls = _worst_time_class(arr_cls, dep_cls)
+            syntax_class_counts[syntax_cls] += 1
             seq = int(st["stop_sequence"].strip())
             row = {
                 "trip_id": tid,
@@ -410,56 +489,41 @@ def clean_gtfs(root: Path) -> dict:
                 "departure_time": dep_raw,
                 "arrival_sec": "" if arr_sec is None else arr_sec,
                 "departure_sec": "" if dep_sec is None else dep_sec,
-                "time_classification": row_cls,
+                "time_syntax_class": syntax_cls,
+                "contextual_timing_status": "CONTEXT_NORMAL",
                 "timepoint": st.get("timepoint", "").strip(),
                 **PROVENANCE_GTFS,
             }
             retained_stop_times.append(row)
             trip_groups[tid].append(row)
 
-        # Trip-level sequence, monotonicity, duration, and repeated-stop checks
+        # Trip-level contextual sequence, chronology, duration, and repeated-stop checks
         anomaly_rows = []
-        implausible_long_trips = 0
-        time_order_violations = 0
+        anomaly_type_counts = Counter()
         repeated_stop_trips = 0
-        seq_violations = 0
 
         for tid, rows in trip_groups.items():
-            rows.sort(key=lambda x: x["stop_sequence"])
-            seqs = [r["stop_sequence"] for r in rows]
-            if len(seqs) != len(set(seqs)) or any(seqs[i] >= seqs[i + 1] for i in range(len(seqs) - 1)):
-                seq_violations += 1
-                anomaly_rows.append({"trip_id": tid, "anomaly_type": "SEQUENCE_ERROR", "detail": f"seqs={seqs[:5]}"})
+            t_anom = assess_trip_timing_context(rows)
+            for a in t_anom:
+                anomaly_rows.append(a)
+                anomaly_type_counts[a["anomaly_type"]] += 1
             stop_list = [r["stop_id"] for r in rows]
             if len(stop_list) != len(set(stop_list)):
                 repeated_stop_trips += 1
-                # Legitimate loop/turning routes can revisit stops, log for review without dropping
-            prev_dep = -1
             for r in rows:
-                if r["time_classification"] in ("SUSPICIOUS_INTERPRETABLE", "INVALID_UNPARSEABLE"):
-                    anomaly_rows.append({
-                        "trip_id": tid,
-                        "anomaly_type": r["time_classification"],
-                        "detail": f"seq={r['stop_sequence']} arr={r['arrival_time']} dep={r['departure_time']}",
-                    })
-                a_sec = r["arrival_sec"]
-                d_sec = r["departure_sec"]
-                if isinstance(a_sec, int) and a_sec < prev_dep:
-                    time_order_violations += 1
-                    anomaly_rows.append({"trip_id": tid, "anomaly_type": "TIME_ORDER_REGRESSION", "detail": f"seq={r['stop_sequence']} arr={r['arrival_time']}"})
-                if isinstance(d_sec, int):
-                    prev_dep = d_sec
-            first_sec = rows[0]["departure_sec"]
-            last_sec = rows[-1]["arrival_sec"]
-            if isinstance(first_sec, int) and isinstance(last_sec, int):
-                dur_sec = last_sec - first_sec
-                if dur_sec < 0 or dur_sec > 14400:  # > 4 hours on a single city bus trip
-                    implausible_long_trips += 1
-                    anomaly_rows.append({"trip_id": tid, "anomaly_type": "IMPLAUSIBLE_DURATION", "detail": f"duration_sec={dur_sec}"})
+                contextual_status_counts[r["contextual_timing_status"]] += 1
+
+        seq_violations = anomaly_type_counts.get("SEQUENCE_ERROR", 0)
+        time_order_violations = (
+            anomaly_type_counts.get("CHRONOLOGY_DWELL_REGRESSION", 0)
+            + anomaly_type_counts.get("CHRONOLOGY_STOP_REGRESSION", 0)
+            + anomaly_type_counts.get("CHRONOLOGY_NEGATIVE_DURATION", 0)
+        )
+        suspicious_duration_trips = anomaly_type_counts.get("SUSPICIOUS_TRIP_DURATION", 0)
 
         _write_csv(
             out_dir / "stop_times.csv",
-            ["trip_id", "stop_id", "stop_sequence", "arrival_time", "departure_time", "arrival_sec", "departure_sec", "time_classification", "timepoint", "data_origin", "verification_status", "source_record_id"],
+            ["trip_id", "stop_id", "stop_sequence", "arrival_time", "departure_time", "arrival_sec", "departure_sec", "time_syntax_class", "contextual_timing_status", "timepoint", "data_origin", "verification_status", "source_record_id"],
             retained_stop_times,
         )
         _write_csv(
@@ -630,10 +694,11 @@ def clean_gtfs(root: Path) -> dict:
             "duplicate_trip_ids": dup_trip_ids,
             "broken_trip_refs": broken_trip_refs,
             "broken_stop_time_refs": broken_st_refs,
-            "time_classifications": dict(time_class_counts),
+            "time_syntax_classifications": dict(syntax_class_counts),
+            "contextual_timing_statuses": dict(contextual_status_counts),
             "sequence_violations": seq_violations,
             "time_order_violations": time_order_violations,
-            "implausible_long_trips": implausible_long_trips,
+            "suspicious_duration_trips": suspicious_duration_trips,
             "repeated_stop_trips_info": repeated_stop_trips,
             "ajl_stops_missing_area_mapping": fare_audit["ajl_stops_missing_area_mapping"],
         },

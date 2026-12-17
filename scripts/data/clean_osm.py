@@ -9,9 +9,30 @@ import re
 from collections import Counter, defaultdict, deque
 from pathlib import Path
 
-TRANSFORMATION_VERSION = "1.0.0"
+TRANSFORMATION_VERSION = "1.1.0"
 STUDY_LAT_MIN, STUDY_LAT_MAX = 22.80, 23.36
 STUDY_LON_MIN, STUDY_LON_MAX = 72.24, 72.88
+METRO_GEO_THRESHOLD_M = 250.0
+BUS_STRONG_GEO_THRESHOLD_M = 100.0
+BUS_SEARCH_RADIUS_M = 250.0
+
+# Explicit documented station-name aliases between OSM tags and official GMRC baseline names
+# (avoids unsafe arbitrary substring matching while documenting real naming variants).
+METRO_EXPLICIT_ALIASES: dict[str, str] = {
+    "motera stadium": "fortune motera stadium",
+    "pdpu": "pdeu",
+    "mahatma mandir": "mahatama mandir",
+    "kalupur railway": "kalupur",
+    "ranip": "kohinoor ranip",
+    "rajiv nagar": "rajivnagar",
+    "stadium": "sp stadium",
+    "commerce sixth road": "commerce six road",
+    "vadaj": "adc bank vadaj",
+    "vijay nagar": "vijaynagar",
+    "nirant cross roads": "nirant cross road",
+    "amraiwadi": "amraivadi",
+    "koba gam": "koba gaam",
+}
 
 
 def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -25,7 +46,7 @@ def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 def norm_name(name: str) -> str:
     s = re.sub(r"\([^)]*\)", " ", name.lower())
-    s = re.sub(r"\b(metro\s*station|station|brts|bus\s*stop|stand|cross\s*road|circle)\b", " ", s)
+    s = re.sub(r"\b(metro\s*stations?|stations?|brts|bus\s*stops?|stand|cross\s*roads?|circle)\b", " ", s)
     s = re.sub(r"[^a-z0-9]+", " ", s).strip()
     return s
 
@@ -45,6 +66,231 @@ def classify_osm_transit_role(tags: dict[str, str]) -> str:
     if tags.get("public_transport") == "stop_position":
         return "STOP_POSITION"
     return "OTHER_TRANSIT"
+
+
+def _parse_optional_coords(row: dict[str, str]) -> tuple[float, float] | None:
+    """Return finite (lat, lon) only if explicitly present on the target record; never fabricate."""
+    lat_s = (row.get("latitude") or row.get("stop_lat") or "").strip()
+    lon_s = (row.get("longitude") or row.get("stop_lon") or "").strip()
+    if not lat_s or not lon_s:
+        return None
+    try:
+        lat, lon = float(lat_s), float(lon_s)
+    except ValueError:
+        return None
+    if not (math.isfinite(lat) and math.isfinite(lon)) or (lat == 0.0 and lon == 0.0):
+        return None
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+        return None
+    return lat, lon
+
+
+def match_metro_candidates(
+    osm_metro_features: list[dict[str, str]],
+    metro_rows: list[dict[str, str]],
+    geo_threshold_m: float = METRO_GEO_THRESHOLD_M,
+    aliases: dict[str, str] | None = None,
+) -> list[dict[str, str]]:
+    """Match OSM METRO_STATION features against GMRC Metro stations using explicit name/alias + geo check.
+
+    Confidence policy:
+      - STRONG_NAME_AND_GEO_MATCH: unique name/alias match AND independent target coordinates exist AND distance_m <= geo_threshold_m
+      - NAME_MATCH_GEO_UNVERIFIED: unique name/alias match WITHOUT independent target coordinates (distance_m left blank)
+      - POSSIBLE_MATCH_REQUIRES_REVIEW: ambiguous candidates (>1 target OR duplicate OSM feature for same station) OR geographic distance > geo_threshold_m
+      - UNMATCHED: no normalized name or alias match found
+    """
+    alias_map = METRO_EXPLICIT_ALIASES if aliases is None else aliases
+    metro_by_norm: dict[str, list[dict[str, str]]] = defaultdict(list)
+    for m in metro_rows:
+        metro_by_norm[norm_name(m["station_name"])].append(m)
+
+    # First pass: collect candidate matches per OSM feature to detect duplicate OSM -> same station collisions
+    preliminary: list[tuple[dict[str, str], list[dict[str, str]], str]] = []
+    station_hit_counts: Counter[str] = Counter()
+
+    for feat in osm_metro_features:
+        n_osm = norm_name(feat.get("name", ""))
+        candidates: list[dict[str, str]] = []
+        rule = "NONE"
+        if n_osm:
+            if n_osm in metro_by_norm:
+                candidates = list(metro_by_norm[n_osm])
+                rule = "EXACT_NORMALIZED_NAME"
+            elif n_osm in alias_map and alias_map[n_osm] in metro_by_norm:
+                candidates = list(metro_by_norm[alias_map[n_osm]])
+                rule = "EXPLICIT_ALIAS"
+        preliminary.append((feat, candidates, rule))
+        if len(candidates) == 1:
+            station_hit_counts[candidates[0]["gmrc_station_id"]] += 1
+
+    rows: list[dict[str, str]] = []
+    for feat, candidates, rule in preliminary:
+        la = float(feat["latitude"])
+        lo = float(feat["longitude"])
+        if not candidates:
+            rows.append({
+                "osm_uid": feat["osm_uid"],
+                "osm_role": feat["primary_role"],
+                "osm_name": feat["name"],
+                "target_dataset": "metro_stations",
+                "matched_id": "",
+                "matched_name": "",
+                "match_rule": rule,
+                "candidate_count": "0",
+                "geo_verified": "false",
+                "distance_m": "",
+                "geo_threshold_m": f"{geo_threshold_m:.1f}",
+                "match_confidence": "UNMATCHED",
+            })
+            continue
+
+        if len(candidates) > 1:
+            # Ambiguous station name across multiple Metro records
+            rows.append({
+                "osm_uid": feat["osm_uid"],
+                "osm_role": feat["primary_role"],
+                "osm_name": feat["name"],
+                "target_dataset": "metro_stations",
+                "matched_id": "|".join(c["gmrc_station_id"] for c in candidates),
+                "matched_name": "|".join(c["station_name"] for c in candidates),
+                "match_rule": f"{rule}_AMBIGUOUS",
+                "candidate_count": str(len(candidates)),
+                "geo_verified": "false",
+                "distance_m": "",
+                "geo_threshold_m": f"{geo_threshold_m:.1f}",
+                "match_confidence": "POSSIBLE_MATCH_REQUIRES_REVIEW",
+            })
+            continue
+
+        m_hit = candidates[0]
+        dup_osm_hits = station_hit_counts[m_hit["gmrc_station_id"]]
+        coords = _parse_optional_coords(m_hit)
+        if coords is None:
+            dist_str = ""
+            geo_ver = "false"
+            if dup_osm_hits > 1:
+                conf = "POSSIBLE_MATCH_REQUIRES_REVIEW"
+                rule_out = f"{rule}_DUPLICATE_OSM_CANDIDATES"
+            else:
+                conf = "NAME_MATCH_GEO_UNVERIFIED"
+                rule_out = rule
+        else:
+            d = haversine_m(la, lo, coords[0], coords[1])
+            dist_str = f"{d:.1f}"
+            if dup_osm_hits > 1:
+                conf = "POSSIBLE_MATCH_REQUIRES_REVIEW"
+                geo_ver = "true"
+                rule_out = f"{rule}_DUPLICATE_OSM_CANDIDATES"
+            elif d <= geo_threshold_m:
+                conf = "STRONG_NAME_AND_GEO_MATCH"
+                geo_ver = "true"
+                rule_out = f"{rule}_AND_GEO"
+            else:
+                conf = "POSSIBLE_MATCH_REQUIRES_REVIEW"
+                geo_ver = "false"
+                rule_out = f"{rule}_DIST_EXCEEDS_THRESHOLD"
+
+        rows.append({
+            "osm_uid": feat["osm_uid"],
+            "osm_role": feat["primary_role"],
+            "osm_name": feat["name"],
+            "target_dataset": "metro_stations",
+            "matched_id": m_hit["gmrc_station_id"],
+            "matched_name": m_hit["station_name"],
+            "match_rule": rule_out,
+            "candidate_count": str(dup_osm_hits),
+            "geo_verified": geo_ver,
+            "distance_m": dist_str,
+            "geo_threshold_m": f"{geo_threshold_m:.1f}",
+            "match_confidence": conf,
+        })
+    return rows
+
+
+def match_gtfs_bus_candidates(
+    osm_bus_features: list[dict[str, str]],
+    gtfs_stops: list[dict[str, str]],
+    strong_geo_threshold_m: float = BUS_STRONG_GEO_THRESHOLD_M,
+    search_radius_m: float = BUS_SEARCH_RADIUS_M,
+) -> list[dict[str, str]]:
+    """Match OSM bus/platform features against coordinate-bearing GTFS stops."""
+    gtfs_grid: dict[tuple[float, float], list[tuple[dict[str, str], float, float]]] = defaultdict(list)
+    for g in gtfs_stops:
+        coords = _parse_optional_coords(g)
+        if coords is not None:
+            la, lo = coords
+            gtfs_grid[(round(la, 2), round(lo, 2))].append((g, la, lo))
+
+    rows: list[dict[str, str]] = []
+    for feat in osm_bus_features:
+        la, lo = float(feat["latitude"]), float(feat["longitude"])
+        n_osm = norm_name(feat.get("name", ""))
+        clat, clon = round(la, 2), round(lo, 2)
+        nearby: list[tuple[float, dict[str, str], bool]] = []
+        for dlat in (-0.01, 0.0, 0.01):
+            for dlon in (-0.01, 0.0, 0.01):
+                for g, gla, glo in gtfs_grid.get((round(clat + dlat, 2), round(clon + dlon, 2)), []):
+                    d = haversine_m(la, lo, gla, glo)
+                    if d <= search_radius_m:
+                        n_gtfs = norm_name(g["stop_name"])
+                        same_name = bool(n_osm and n_gtfs and (n_osm == n_gtfs or n_osm in n_gtfs or n_gtfs in n_osm))
+                        nearby.append((d, g, same_name))
+        nearby.sort(key=lambda item: (0 if item[2] else 1, item[0]))
+
+        if not nearby:
+            rows.append({
+                "osm_uid": feat["osm_uid"],
+                "osm_role": feat["primary_role"],
+                "osm_name": feat["name"],
+                "target_dataset": "gtfs_stops",
+                "matched_id": "",
+                "matched_name": "",
+                "match_rule": "NONE",
+                "candidate_count": "0",
+                "geo_verified": "false",
+                "distance_m": "",
+                "geo_threshold_m": f"{strong_geo_threshold_m:.1f}",
+                "match_confidence": "UNMATCHED",
+            })
+            continue
+
+        d, g, same_name = nearby[0]
+        # Ambiguous if multiple distinct GTFS stops within threshold share name & near-equal proximity (<15m diff)
+        name_hits_close = [item for item in nearby if item[2] and item[0] <= strong_geo_threshold_m]
+        distinct_name_hits = len({item[1]["stop_id"] for item in name_hits_close})
+
+        if d <= strong_geo_threshold_m and same_name:
+            if distinct_name_hits > 1 and (name_hits_close[1][0] - d) < 15.0:
+                conf = "POSSIBLE_MATCH_REQUIRES_REVIEW"
+                rule = "GEO_AND_NAME_AMBIGUOUS_MULTI_STOP"
+            else:
+                conf = "STRONG_NAME_AND_GEO_MATCH"
+                rule = "GTFS_GEO_AND_NAME"
+            geo_ver = "true"
+        elif d <= strong_geo_threshold_m or same_name:
+            conf = "POSSIBLE_MATCH_REQUIRES_REVIEW"
+            rule = "GTFS_GEO_ONLY_OR_NAME_ONLY_REVIEW"
+            geo_ver = "true"
+        else:
+            conf = "UNMATCHED"
+            rule = "NONE"
+            geo_ver = "false"
+
+        rows.append({
+            "osm_uid": feat["osm_uid"],
+            "osm_role": feat["primary_role"],
+            "osm_name": feat["name"],
+            "target_dataset": "gtfs_stops",
+            "matched_id": g["stop_id"] if conf != "UNMATCHED" else "",
+            "matched_name": g["stop_name"] if conf != "UNMATCHED" else "",
+            "match_rule": rule,
+            "candidate_count": str(len(nearby) if conf != "UNMATCHED" else 0),
+            "geo_verified": geo_ver,
+            "distance_m": f"{d:.1f}" if conf != "UNMATCHED" else "",
+            "geo_threshold_m": f"{strong_geo_threshold_m:.1f}",
+            "match_confidence": conf,
+        })
+    return rows
 
 
 def clean_osm(root: Path) -> dict:
@@ -117,7 +363,9 @@ def clean_osm(root: Path) -> dict:
             "operator_tag": tags.get("operator", ""),
             "network_tag": tags.get("network", ""),
             "data_origin": "openstreetmap",
-            "verification_status": "VERIFIED",
+            "source_extraction_status": "EXTRACTED_VALID",
+            "geographic_validity": "IN_STUDY_AREA" if in_study else "OUTSIDE_STUDY_AREA",
+            "identity_verification_status": "OSM_COMMUNITY_UNVERIFIED",
             "source_record_id": "SRC_OSM_TRANSIT_20261217",
         })
 
@@ -157,103 +405,45 @@ def clean_osm(root: Path) -> dict:
     # Candidate matching: OSM METRO_STATION -> Metro Baseline + OSM BUS_STOP/PLATFORM -> GTFS stops
     metro_stations_path = root / "data" / "processed" / "metro" / "metro_stations.csv"
     gtfs_stops_path = root / "data" / "processed" / "gtfs" / "stops.csv"
-    metro_rows = list(csv.DictReader(metro_stations_path.open(encoding="utf-8"))) if metro_stations_path.is_file() else []
-    gtfs_stops = list(csv.DictReader(gtfs_stops_path.open(encoding="utf-8"))) if gtfs_stops_path.is_file() else []
+    if metro_stations_path.is_file():
+        with metro_stations_path.open(encoding="utf-8") as f:
+            metro_rows = list(csv.DictReader(f))
+    else:
+        metro_rows = []
+    if gtfs_stops_path.is_file():
+        with gtfs_stops_path.open(encoding="utf-8") as f:
+            gtfs_stops = list(csv.DictReader(f))
+    else:
+        gtfs_stops = []
 
-    metro_by_norm = {norm_name(m["station_name"]): m for m in metro_rows}
-    # Index GTFS stops into spatial grid (0.005 deg ~550m)
-    gtfs_grid = defaultdict(list)
-    for g in gtfs_stops:
-        if g["stop_lat"] and g["stop_lon"]:
-            la, lo = float(g["stop_lat"]), float(g["stop_lon"])
-            gtfs_grid[(round(la, 2), round(lo, 2))].append((g, la, lo))
+    osm_metro_feats = [feat for feat in features if feat["primary_role"] == "METRO_STATION"]
+    osm_bus_feats = [feat for feat in features if feat["primary_role"] in ("BUS_STOP", "TRANSIT_PLATFORM")]
 
-    match_rows = []
-    match_conf_counts = Counter()
+    metro_matches = match_metro_candidates(osm_metro_feats, metro_rows, geo_threshold_m=METRO_GEO_THRESHOLD_M)
+    bus_matches = match_gtfs_bus_candidates(osm_bus_feats, gtfs_stops)
+    match_rows = sorted(metro_matches + bus_matches, key=lambda r: r["osm_uid"])
 
-    for feat in features:
-        la, lo = float(feat["latitude"]), float(feat["longitude"])
-        n_osm = norm_name(feat["name"])
-        if feat["primary_role"] == "METRO_STATION":
-            m_hit = metro_by_norm.get(n_osm)
-            # Manual known alias equivalence on spelling variations
-            if not m_hit and n_osm:
-                for mk, mv in metro_by_norm.items():
-                    if mk in n_osm or n_osm in mk or (mk.replace("sixth", "six") == n_osm) or (n_osm.replace("sixth", "six") == mk) or (mk.replace("mahatama", "mahatma") == n_osm):
-                        m_hit = mv
-                        break
-            if m_hit:
-                conf = "STRONG_NAME_AND_GEO_MATCH"
-                match_conf_counts[conf] += 1
-                match_rows.append({
-                    "osm_uid": feat["osm_uid"],
-                    "osm_role": feat["primary_role"],
-                    "osm_name": feat["name"],
-                    "target_dataset": "metro_stations",
-                    "matched_id": m_hit["gmrc_station_id"],
-                    "matched_name": m_hit["station_name"],
-                    "distance_m": "",
-                    "match_confidence": conf,
-                })
-            else:
-                conf = "UNMATCHED"
-                match_conf_counts[conf] += 1
-                match_rows.append({
-                    "osm_uid": feat["osm_uid"],
-                    "osm_role": feat["primary_role"],
-                    "osm_name": feat["name"],
-                    "target_dataset": "metro_stations",
-                    "matched_id": "",
-                    "matched_name": "",
-                    "distance_m": "",
-                    "match_confidence": conf,
-                })
-        elif feat["primary_role"] in ("BUS_STOP", "TRANSIT_PLATFORM"):
-            best = None
-            clat, clon = round(la, 2), round(lo, 2)
-            for dlat in (-0.01, 0.0, 0.01):
-                for dlon in (-0.01, 0.0, 0.01):
-                    for g, gla, glo in gtfs_grid.get((round(clat + dlat, 2), round(clon + dlon, 2)), []):
-                        d = haversine_m(la, lo, gla, glo)
-                        if d <= 250.0 and (best is None or d < best[0]):
-                            best = (d, g)
-            if best:
-                d, g = best
-                n_gtfs = norm_name(g["stop_name"])
-                same_name = bool(n_osm and n_gtfs and (n_osm == n_gtfs or n_osm in n_gtfs or n_gtfs in n_osm))
-                if d <= 100.0 and same_name:
-                    conf = "STRONG_NAME_AND_GEO_MATCH"
-                elif d <= 100.0 or same_name:
-                    conf = "POSSIBLE_MATCH_REQUIRES_REVIEW"
-                else:
-                    conf = "UNMATCHED"
-                match_conf_counts[conf] += 1
-                match_rows.append({
-                    "osm_uid": feat["osm_uid"],
-                    "osm_role": feat["primary_role"],
-                    "osm_name": feat["name"],
-                    "target_dataset": "gtfs_stops",
-                    "matched_id": g["stop_id"] if conf != "UNMATCHED" else "",
-                    "matched_name": g["stop_name"] if conf != "UNMATCHED" else "",
-                    "distance_m": f"{d:.1f}" if conf != "UNMATCHED" else "",
-                    "match_confidence": conf,
-                })
-            else:
-                conf = "UNMATCHED"
-                match_conf_counts[conf] += 1
-                match_rows.append({
-                    "osm_uid": feat["osm_uid"],
-                    "osm_role": feat["primary_role"],
-                    "osm_name": feat["name"],
-                    "target_dataset": "gtfs_stops",
-                    "matched_id": "",
-                    "matched_name": "",
-                    "distance_m": "",
-                    "match_confidence": conf,
-                })
+    match_conf_counts = Counter(r["match_confidence"] for r in match_rows)
+    metro_conf_counts = Counter(r["match_confidence"] for r in metro_matches)
+    bus_conf_counts = Counter(r["match_confidence"] for r in bus_matches)
+    geo_verified_count = sum(1 for r in match_rows if r["geo_verified"] == "true")
 
+    match_fieldnames = [
+        "osm_uid",
+        "osm_role",
+        "osm_name",
+        "target_dataset",
+        "matched_id",
+        "matched_name",
+        "match_rule",
+        "candidate_count",
+        "geo_verified",
+        "distance_m",
+        "geo_threshold_m",
+        "match_confidence",
+    ]
     with (out_dir / "osm_gtfs_metro_matches.csv").open("w", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=["osm_uid", "osm_role", "osm_name", "target_dataset", "matched_id", "matched_name", "distance_m", "match_confidence"])
+        w = csv.DictWriter(f, fieldnames=match_fieldnames)
         w.writeheader()
         w.writerows(match_rows)
 
@@ -360,7 +550,20 @@ def clean_osm(root: Path) -> dict:
             "unique_elements_by_primary_role": dict(role_counts),
             "overlapping_tag_counts_non_additive": dict(tag_overlap_counts),
             "spatial_duplicate_pairs_lt_25m": len(dup_candidates),
+            "feature_verification_metadata": {
+                "source_extraction_status": dict(Counter(f["source_extraction_status"] for f in features)),
+                "geographic_validity": dict(Counter(f["geographic_validity"] for f in features)),
+                "identity_verification_status": dict(Counter(f["identity_verification_status"] for f in features)),
+                "note": "OSM Overpass extraction confirms community map presence and bounding-box geometry only; not independent physical station verification.",
+            },
             "matching_confidence_counts": dict(match_conf_counts),
+            "matching_by_target_dataset": {
+                "metro_stations": dict(metro_conf_counts),
+                "gtfs_stops": dict(bus_conf_counts),
+            },
+            "geo_verified_matches_count": geo_verified_count,
+            "metro_geo_threshold_m": METRO_GEO_THRESHOLD_M,
+            "bus_strong_geo_threshold_m": BUS_STRONG_GEO_THRESHOLD_M,
         },
         "walking_network": {
             "raw_ways": len(ways),

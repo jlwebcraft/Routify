@@ -1,11 +1,20 @@
 {
   "transformation_script": "scripts/data/validate_interchanges.py",
-  "transformation_version": "1.0.0",
+  "transformation_version": "1.1.0",
   "total_hubs": 15,
   "osm_network_derived_count": 9,
   "haversine_fallback_count": 6,
   "validated_network_paths": 4,
   "requires_review_count": 5,
+  "invalid_missing_endpoints_count": 0,
+  "routing_eligible_count": 4,
+  "routing_ineligible_count": 11,
+  "routing_eligibility_policy_counts": {
+    "ELIGIBLE_VERIFIED_NETWORK_EDGE": 4,
+    "FALLBACK_POLICY_ONLY_NOT_NETWORK_EDGE": 6,
+    "INELIGIBLE_REQUIRES_REVIEW": 5,
+    "INELIGIBLE_INVALID_ENDPOINTS": 0
+  },
   "requires_review_items": [
     {
       "origin": "AMC_1210 (Shahpur Darwaja)",
@@ -14,7 +23,8 @@
       "network_m": "116.2",
       "ratio": "11.62",
       "snap_overhead_m": "116.2",
-      "reason": "Snap-overhead/detour anomaly: Haversine=10.0m vs OSM path=116.2m (ratio=11.62x, snap_sum=116.2m; missing arterial crossing edge forces detour to nearest footway)"
+      "routing_eligible": "false",
+      "reason": "Snap-overhead/detour anomaly or disconnected path: Haversine=10.0m vs OSM path=116.2m (ratio=11.62x, snap_sum=116.2m; missing arterial crossing edge forces detour or disconnection)"
     },
     {
       "origin": "AMC_8275 (Jhansi ni Rani)",
@@ -23,7 +33,8 @@
       "network_m": "199.6",
       "ratio": "52.53",
       "snap_overhead_m": "199.6",
-      "reason": "Snap-overhead/detour anomaly: Haversine=3.8m vs OSM path=199.6m (ratio=52.53x, snap_sum=199.6m; missing arterial crossing edge forces detour to nearest footway)"
+      "routing_eligible": "false",
+      "reason": "Snap-overhead/detour anomaly or disconnected path: Haversine=3.8m vs OSM path=199.6m (ratio=52.53x, snap_sum=199.6m; missing arterial crossing edge forces detour or disconnection)"
     },
     {
       "origin": "AMC_10057 (Ghuma BRTS)",
@@ -32,7 +43,8 @@
       "network_m": "71.9",
       "ratio": "4.96",
       "snap_overhead_m": "72.0",
-      "reason": "Snap-overhead/detour anomaly: Haversine=14.5m vs OSM path=71.9m (ratio=4.96x, snap_sum=72.0m; missing arterial crossing edge forces detour to nearest footway)"
+      "routing_eligible": "false",
+      "reason": "Snap-overhead/detour anomaly or disconnected path: Haversine=14.5m vs OSM path=71.9m (ratio=4.96x, snap_sum=72.0m; missing arterial crossing edge forces detour or disconnection)"
     },
     {
       "origin": "AMC_2156 (Astodiya Chakla)",
@@ -41,7 +53,8 @@
       "network_m": "127.8",
       "ratio": "8.19",
       "snap_overhead_m": "127.8",
-      "reason": "Snap-overhead/detour anomaly: Haversine=15.6m vs OSM path=127.8m (ratio=8.19x, snap_sum=127.8m; missing arterial crossing edge forces detour to nearest footway)"
+      "routing_eligible": "false",
+      "reason": "Snap-overhead/detour anomaly or disconnected path: Haversine=15.6m vs OSM path=127.8m (ratio=8.19x, snap_sum=127.8m; missing arterial crossing edge forces detour or disconnection)"
     },
     {
       "origin": "AMC_1269 (Sarkhej Bus Stand)",
@@ -50,7 +63,8 @@
       "network_m": "274.7",
       "ratio": "5.91",
       "snap_overhead_m": "274.7",
-      "reason": "Snap-overhead/detour anomaly: Haversine=46.5m vs OSM path=274.7m (ratio=5.91x, snap_sum=274.7m; missing arterial crossing edge forces detour to nearest footway)"
+      "routing_eligible": "false",
+      "reason": "Snap-overhead/detour anomaly or disconnected path: Haversine=46.5m vs OSM path=274.7m (ratio=5.91x, snap_sum=274.7m; missing arterial crossing edge forces detour or disconnection)"
     }
   ]
 }

@@ -2,7 +2,7 @@
   "manifest_version": "1.0",
   "phase": "Phase 2 \u2014 Data Cleaning and Preparation",
   "transformation_version": "1.0.0",
-  "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+  "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
   "total_processed_files": 33,
   "files": [
     {
@@ -21,7 +21,7 @@
       },
       "transformation_script": "scripts/data/clean_gtfs.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 2,
       "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
       "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
@@ -42,7 +42,7 @@
       },
       "transformation_script": "scripts/data/clean_gtfs.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 191,
       "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
       "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
@@ -63,7 +63,7 @@
       },
       "transformation_script": "scripts/data/clean_gtfs.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 108870,
       "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
       "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
@@ -84,7 +84,7 @@
       },
       "transformation_script": "scripts/data/clean_gtfs.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 22,
       "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
       "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
@@ -105,7 +105,7 @@
       },
       "transformation_script": "scripts/data/clean_gtfs.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 2,
       "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
       "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
@@ -126,7 +126,7 @@
       },
       "transformation_script": "scripts/data/clean_gtfs.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 191,
       "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
       "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
@@ -147,7 +147,7 @@
       },
       "transformation_script": "scripts/data/clean_gtfs.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 1,
       "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
       "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
@@ -168,7 +168,7 @@
       },
       "transformation_script": "scripts/data/clean_gtfs.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 242332,
       "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
       "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
@@ -189,15 +189,15 @@
       },
       "transformation_script": "scripts/data/clean_gtfs.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 623,
       "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
       "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
     },
     {
       "processed_file_path": "data/processed/gtfs/stop_times.csv",
-      "file_size_bytes": 83834825,
-      "sha256": "7f92e12541c418ec6713db08196e043944ed0a7a189007ced516bc13ab311827",
+      "file_size_bytes": 93561253,
+      "sha256": "addd5993d29797a61dd358bdc747fcf8e20870f0ce78bd4079c92312e14ff589",
       "input_raw_file_paths": [
         "data/raw/gtfs/gtfs_compat.zip",
         "data/raw/gtfs/gtfs.zip",
@@ -210,7 +210,7 @@
       },
       "transformation_script": "scripts/data/clean_gtfs.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 642341,
       "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
       "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
@@ -231,7 +231,7 @@
       },
       "transformation_script": "scripts/data/clean_gtfs.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 3129,
       "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
       "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
@@ -252,15 +252,15 @@
       },
       "transformation_script": "scripts/data/clean_gtfs.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 14107,
       "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
       "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
     },
     {
       "processed_file_path": "data/processed/interchange/validated_interchanges.csv",
-      "file_size_bytes": 5313,
-      "sha256": "4d140ed6b0bd395de43780263f1f003746a67dc14fb7957bae536a7bef3a3bad",
+      "file_size_bytes": 6356,
+      "sha256": "e873691604d8d480c3de5092ec73e0f1b824159083fd6feb5e2908533d286302",
       "input_raw_file_paths": [
         "data/raw/manual/interchange_hubs.csv",
         "data/raw/gtfs/gtfs_compat.zip",
@@ -275,7 +275,7 @@
       },
       "transformation_script": "scripts/data/validate_interchanges.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 15,
       "source_provenance": "manual_verified + openstreetmap + gtfs_community",
       "known_limitations": "High-ratio snap-overhead pairs marked REQUIRES_REVIEW; Haversine fallbacks marked estimated."
@@ -292,7 +292,7 @@
       },
       "transformation_script": "scripts/data/clean_metro.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 57,
       "source_provenance": "manual_verified (official GMRC portal & w.e.f. 18.05.2026 timetables)",
       "known_limitations": "54 operational stations; 8 WIP stations excluded; no intermediate departure timetable; summary vs get_fare diffs preserved."
@@ -309,15 +309,15 @@
       },
       "transformation_script": "scripts/data/clean_metro.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 54,
       "source_provenance": "manual_verified (official GMRC portal & w.e.f. 18.05.2026 timetables)",
       "known_limitations": "54 operational stations; 8 WIP stations excluded; no intermediate departure timetable; summary vs get_fare diffs preserved."
     },
     {
       "processed_file_path": "data/processed/osm/osm_gtfs_metro_matches.csv",
-      "file_size_bytes": 24280,
-      "sha256": "ed5640059d2daa8db2157a81eee7e4bf6825bf1bc15a7d697d69f332617d14c8",
+      "file_size_bytes": 33363,
+      "sha256": "71b91dd7b79bc86453fef2d2a6d4f0094d2328676b8a851918aeb62b2f4eb07c",
       "input_raw_file_paths": [
         "data/raw/osm/ahmedabad_osm_transit.json",
         "data/raw/osm/ahmedabad_osm_walking.json",
@@ -332,15 +332,15 @@
       },
       "transformation_script": "scripts/data/clean_osm.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 249,
       "source_provenance": "openstreetmap (ODbL v1.0, Overpass FR)",
       "known_limitations": "Walking geometry excludes arterial streets; strictly for journey walking distance."
     },
     {
       "processed_file_path": "data/processed/osm/osm_transit_features.csv",
-      "file_size_bytes": 72150,
-      "sha256": "23010625e4810e477ddaeb9303b28cb54c6369c96b35dab8ea01aca0de84a043",
+      "file_size_bytes": 92674,
+      "sha256": "5181293b8b94a43c7c16d40dba231f9b93f1365ba4ebbe912e8fcf751517c2e6",
       "input_raw_file_paths": [
         "data/raw/osm/ahmedabad_osm_transit.json",
         "data/raw/osm/ahmedabad_osm_walking.json",
@@ -355,7 +355,7 @@
       },
       "transformation_script": "scripts/data/clean_osm.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 445,
       "source_provenance": "openstreetmap (ODbL v1.0, Overpass FR)",
       "known_limitations": "Walking geometry excludes arterial streets; strictly for journey walking distance."
@@ -378,7 +378,7 @@
       },
       "transformation_script": "scripts/data/clean_osm.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 14142,
       "source_provenance": "openstreetmap (ODbL v1.0, Overpass FR)",
       "known_limitations": "Walking geometry excludes arterial streets; strictly for journey walking distance."
@@ -401,7 +401,7 @@
       },
       "transformation_script": "scripts/data/clean_osm.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 14526,
       "source_provenance": "openstreetmap (ODbL v1.0, Overpass FR)",
       "known_limitations": "Walking geometry excludes arterial streets; strictly for journey walking distance."
@@ -422,7 +422,7 @@
       },
       "transformation_script": "scripts/data/clean_gtfs.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 16,
       "source_provenance": "gtfs_community",
       "known_limitations": "See gtfs_cleaning_summary.json."
@@ -443,7 +443,7 @@
       },
       "transformation_script": "scripts/data/clean_gtfs.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 74,
       "source_provenance": "gtfs_community",
       "known_limitations": "See gtfs_cleaning_summary.json."
@@ -464,15 +464,15 @@
       },
       "transformation_script": "scripts/data/clean_gtfs.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 5,
       "source_provenance": "gtfs_community",
       "known_limitations": "See gtfs_cleaning_summary.json."
     },
     {
       "processed_file_path": "data/processed/reports/gtfs_cleaning_summary.json",
-      "file_size_bytes": 1773,
-      "sha256": "c43b0e606a40c03ef0ab259a70c42967301fbdc7e4da240c56f7fbf70b77f39c",
+      "file_size_bytes": 1830,
+      "sha256": "5a97f9f13a107b731fd2eb932864da90d37ddb7de6d141e982240a6e54f67cdd",
       "input_raw_file_paths": [
         "data/raw/gtfs/gtfs_compat.zip",
         "data/raw/gtfs/gtfs.zip",
@@ -485,7 +485,7 @@
       },
       "transformation_script": "scripts/data/clean_gtfs.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 7,
       "source_provenance": "gtfs_community",
       "known_limitations": "See gtfs_cleaning_summary.json."
@@ -506,7 +506,7 @@
       },
       "transformation_script": "scripts/data/clean_gtfs.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 14,
       "source_provenance": "gtfs_community",
       "known_limitations": "See gtfs_cleaning_summary.json."
@@ -527,15 +527,15 @@
       },
       "transformation_script": "scripts/data/clean_gtfs.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 383,
       "source_provenance": "gtfs_community",
       "known_limitations": "See gtfs_cleaning_summary.json."
     },
     {
       "processed_file_path": "data/processed/reports/gtfs_stop_times_anomalies.csv",
-      "file_size_bytes": 134521,
-      "sha256": "aad1758f1ba8b8e6ef6e7a93b9ffe384354a52863c4d7d8a97824b9a585649e4",
+      "file_size_bytes": 6779,
+      "sha256": "a5f19d9faf2fed15f651b48017ce78a6d4309245c2527b28606daf51f1ed6d29",
       "input_raw_file_paths": [
         "data/raw/gtfs/gtfs_compat.zip",
         "data/raw/gtfs/gtfs.zip",
@@ -548,8 +548,8 @@
       },
       "transformation_script": "scripts/data/clean_gtfs.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
-      "record_count": 1951,
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
+      "record_count": 79,
       "source_provenance": "gtfs_community",
       "known_limitations": "See gtfs_cleaning_summary.json."
     },
@@ -569,7 +569,7 @@
       },
       "transformation_script": "scripts/data/clean_gtfs.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 146,
       "source_provenance": "gtfs_community",
       "known_limitations": "See gtfs_cleaning_summary.json."
@@ -590,15 +590,15 @@
       },
       "transformation_script": "scripts/data/clean_gtfs.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 32,
       "source_provenance": "gtfs_community",
       "known_limitations": "See gtfs_cleaning_summary.json."
     },
     {
       "processed_file_path": "data/processed/reports/interchange_validation_report.json",
-      "file_size_bytes": 2349,
-      "sha256": "0d0193a5e8a788338c5461780483eeb890334e95c6953b9e8d591b589d1921a8",
+      "file_size_bytes": 2948,
+      "sha256": "711f53b33f9950cb5329bd39ad6e3083e173aca5a00d5198160837fbb9183d76",
       "input_raw_file_paths": [
         "data/raw/manual/interchange_hubs.csv",
         "data/raw/gtfs/gtfs_compat.zip",
@@ -613,8 +613,8 @@
       },
       "transformation_script": "scripts/data/validate_interchanges.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
-      "record_count": 8,
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
+      "record_count": 12,
       "source_provenance": "manual_verified + openstreetmap",
       "known_limitations": "See interchange_validation_report.json."
     },
@@ -630,15 +630,15 @@
       },
       "transformation_script": "scripts/data/clean_metro.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 11,
       "source_provenance": "manual_verified",
       "known_limitations": "See metro_cleaning_report.json."
     },
     {
       "processed_file_path": "data/processed/reports/osm_cleaning_report.json",
-      "file_size_bytes": 1799,
-      "sha256": "0f831bb8ac62f995bbcdf8284064cb9339f74ddfa419665cd1e6dfc18f3ae8dd",
+      "file_size_bytes": 2669,
+      "sha256": "8ba9e5b29c032723a162ca30f7f23e0da5f89582eeae9ddb17b975a93f2ea8d8",
       "input_raw_file_paths": [
         "data/raw/osm/ahmedabad_osm_transit.json",
         "data/raw/osm/ahmedabad_osm_walking.json"
@@ -649,7 +649,7 @@
       },
       "transformation_script": "scripts/data/clean_osm.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 5,
       "source_provenance": "openstreetmap (ODbL v1.0)",
       "known_limitations": "See osm_cleaning_report.json."
@@ -668,7 +668,7 @@
       },
       "transformation_script": "scripts/data/clean_osm.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 115,
       "source_provenance": "openstreetmap (ODbL v1.0)",
       "known_limitations": "See osm_cleaning_report.json."
@@ -709,7 +709,7 @@
       },
       "transformation_script": "scripts/data/validate_raw.py",
       "transformation_version": "1.0.0",
-      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "processing_timestamp": "2026-12-17T19:49:39.171721+00:00",
       "record_count": 7,
       "source_provenance": "raw_integrity_audit",
       "known_limitations": "Verification against Phase 1 MANIFEST.json."

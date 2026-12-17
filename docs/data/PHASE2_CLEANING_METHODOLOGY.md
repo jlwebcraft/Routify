@@ -1,7 +1,7 @@
 # Phase 2 Cleaning Methodology — Routify
 
 **Phase:** Phase 2 — Data Cleaning and Preparation  
-**Pipeline Version:** `1.0.0`  
+**Pipeline Version:** `1.1.0`  
 **Approved Stack:** Python 3 (`3.13.5`) + Python Standard Library (`csv`, `json`, `hashlib`, `zipfile`, `io`, `re`, `math`, `heapq`, `pathlib`, `unittest`). Zero unapproved libraries (`Pandas`, `GeoPandas`, `Shapely`, `NetworkX` excluded).
 
 ---
@@ -37,11 +37,11 @@ All outputs live strictly under `data/processed/{gtfs,metro,osm,interchange,repo
 1. **Raw Integrity (`validate_raw.py`):** Every raw file must match exact byte size, SHA-256 checksum, and `source_records.csv` metadata before any cleaning runs. Failures raise `RawIntegrityError` without modifying manifests.
 2. **Agency Isolation (`clean_gtfs.py`):** Retain `AMTS` and `AJL`; exclude `GTSL` (`16` routes, `74` stops, `216` trips, `4,130` stop_times) into `reports/excluded_gtsl_*.csv`.
 3. **Geographic Screening Bounds:** Widened Ahmedabad–Gandhinagar study area (`22.80–23.36 N, 72.24–72.88 E`) vs Core Ahmedabad (`22.92–23.16 N, 72.44–72.70 E`). Coordinates and IDs are preserved; duplicate stop names/coordinates are flagged in `gtfs_stops_review_report.csv`, not deleted.
-4. **Extended GTFS Service-Day Times:** `parse_gtfs_time_seconds` converts `HH:MM:SS` to seconds since service-day origin without wrapping `25:30:00` into `01:30:00`, preserving raw time strings and classifying into `VALID_STANDARD`, `VALID_EXTENDED_SERVICE_DAY` (`24h..30h`), `SUSPICIOUS_INTERPRETABLE` (`30h..48h`), and `INVALID_UNPARSEABLE` (`>=48h`/malformed).
+4. **Extended GTFS Service-Day Times:** `parse_gtfs_time_seconds` strictly follows GTFS syntax (`^(\d+):([0-5]\d):([0-5]\d)$`) without arbitrary 30h or 48h cutoffs, converting every syntactically valid time into total seconds since service-day origin without wrapping `25:30:00` around midnight and preserving raw strings. Rows are tagged with syntax class (`VALID_STANDARD`, `VALID_EXTENDED_SERVICE_DAY`, `INVALID_SYNTAX`), while `assess_trip_timing_context` separately evaluates sequence, intra-row/cross-stop chronology, and elapsed trip span (`> 4 hours` flagged `CONTEXT_SUSPICIOUS_DURATION`).
 5. **Calendar & Shapes Integrity:** Single 7-day calendar row flagged `weekday_weekend_verified=false`; orphaned `shapes.txt` (`0` linked trips) quarantined to `quarantined_shapes.csv` with consecutive duplicate removal count (`27,711`).
 6. **Metro Preservation (`clean_metro.py`):** Preserves all `57` ordered rows (`54` unique stations, `3` junctions), validates contiguous sequences & monotonic km/min/fare, retains differing official GMRC distance/time figures verbatim with `REQUIRES_REVIEW`, and never invents intermediate departure timestamps.
-7. **OSM Role & Graph Normalization (`clean_osm.py`):** Deduplicates on `(osm_type, osm_id)`, assigns non-overlapping primary roles, matches candidates against GTFS/Metro with explicit confidence categories, and builds an undirected walking graph strictly for journey walking distance.
-8. **Interchange Ratio Audit (`validate_interchanges.py`):** Recalculates Haversine and Dijkstra OSM path distances, records snap overhead, flags high-ratio/snap-dominated detours as `REQUIRES_REVIEW`, and keeps `HAVERSINE_FALLBACK_ESTIMATE` labeled `estimated`.
+7. **OSM Role, Verification Metadata & Matching (`clean_osm.py`):** Deduplicates on `(osm_type, osm_id)`, assigns non-overlapping primary roles, separates extraction/geographic-validity/unverified-identity metadata, uses explicit normalization + documented aliases with independent coordinate threshold checks (`NAME_MATCH_GEO_UNVERIFIED` when target coordinates are unavailable, `STRONG_NAME_AND_GEO_MATCH` only when verified within threshold, `POSSIBLE_MATCH_REQUIRES_REVIEW` on ambiguity or excess distance), and builds an undirected walking graph strictly for journey walking distance.
+8. **Interchange Ratio & Eligibility Gate (`validate_interchanges.py`):** Recalculates Haversine and Dijkstra OSM path distances, verifies endpoint existence/study bounds/path endpoints, records snap overhead, flags high-ratio/snap-dominated detours as `REQUIRES_REVIEW` (`routing_eligible=false`), restricts `routing_eligible=true` strictly to verified `VALIDATED_NETWORK_PATH` records, and marks `HAVERSINE_FALLBACK_ESTIMATE` rows `routing_eligible=false` (`FALLBACK_POLICY_ONLY_NOT_NETWORK_EDGE`) with `measurement_type=estimated`.
 
 ---
 

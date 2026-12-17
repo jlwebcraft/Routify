@@ -1,6 +1,6 @@
 # Phase 2 GTFS Cleaning Report — Routify
 
-**Script:** `scripts/data/clean_gtfs.py` (`v1.0.0`)  
+**Script:** `scripts/data/clean_gtfs.py` (`v1.1.0`)  
 **Primary Archive:** `data/raw/gtfs/gtfs_compat.zip` (`6,745,958` bytes, byte-identical to `mdb-3131-202610010020.zip`)  
 **Secondary Audit Reference:** `data/raw/gtfs/gtfs.zip` (`4,635,908` bytes)  
 **Origin / Status:** `data_origin = 'gtfs_community'`, `verification_status = 'PARTIALLY_VERIFIED'`
@@ -34,18 +34,23 @@
 
 ---
 
-## 3. Extended Service-Day Time & Trip Integrity
+## 3. Extended Service-Day Time & Trip-Level Contextual Integrity
 
-| Metric / Classification | Count | Handling |
-|---|---|---|
-| `VALID_STANDARD` (`00:00:00`–`23:59:59`) | **`640,382`** | Parsed to `0..86,399` sec |
-| `VALID_EXTENDED_SERVICE_DAY` (`24:00:00`–`29:59:59`) | **`52`** | Parsed to `86,400..107,999` sec without wrapping |
-| `SUSPICIOUS_INTERPRETABLE` (`30:00:00`–`47:59:59`, e.g. `43:51:00`) | **`1,242`** | Preserved & flagged `REQUIRES_REVIEW` in `gtfs_stop_times_anomalies.csv` |
-| `INVALID_UNPARSEABLE` (`>= 48:00:00` or malformed/reversed) | **`665`** | `arrival_sec`/`departure_sec` left blank & logged in `gtfs_stop_times_anomalies.csv` |
-| Broken `route`/`service`/`trip`/`stop` refs | **`0`** | Verified |
-| Stop sequence or time-order violations | **`0`** | Verified |
-| Implausible long trips (`> 4 hours`) | **`44`** | Logged in `gtfs_stop_times_anomalies.csv` |
-| Trips with repeated stops (loop/turning info) | **`1,268`** | Noted as informational |
+### 3.1 Targeted Correction (`v1.0.0` → `v1.1.0`)
+- **Previous Behavior:** `v1.0.0` applied arbitrary hour thresholds at `30:00:00` and `48:00:00`, marking `1,242` rows (`30h–47h59m`) as `SUSPICIOUS_INTERPRETABLE` and rejecting `665` syntactically valid rows (`>= 48:00:00`, up to `71:xx:xx`) as `INVALID_UNPARSEABLE` with blank `arrival_sec`/`departure_sec`, which masked multi-day trip span durations on trips reaching `>= 48h`.
+- **Corrected Behavior:** `parse_gtfs_time_seconds` strictly enforces GTFS syntax (`^(\d+):([0-5]\d):([0-5]\d)$`) with **no arbitrary hour limits**, converting every valid `H:MM:SS`/`HH:MM:SS` string into exact integer seconds without midnight wrapping and classifying rows cleanly into **syntax class** (`VALID_STANDARD` vs `VALID_EXTENDED_SERVICE_DAY` vs `INVALID_SYNTAX`). Contextual plausibility is evaluated separately by `assess_trip_timing_context` at trip level (sequence monotonicity, dwell/stop chronology, and elapsed duration `> 4 hours`), preserving original strings and parsed seconds for every extended-hour row.
+
+### 3.2 Updated Time & Trip-Context Counts (`642,341` Primary Rows)
+
+| Dimension | Category | Count | Rationale / Handling |
+|---|---|---:|---|
+| **Syntax** | `VALID_STANDARD` (`00:00:00`–`23:59:59`) | **640,382** | Standard same-day seconds (`0..86,399`) |
+| **Syntax** | `VALID_EXTENDED_SERVICE_DAY` (`>= 24:00:00`) | **1,959** | Valid GTFS extended syntax (incl. `>= 30h` and `>= 48h`, `0` discarded) |
+| **Syntax** | `INVALID_SYNTAX` (empty/malformed/neg/`>=60`m/s) | **0** | Zero syntax defects in `gtfs_compat.zip` primary trips |
+| **Trip Context** | `CONTEXT_NORMAL` | **636,472** | Coherent sequence, chronology, and elapsed span (`<= 4h`), incl. normal overnight trips ending `24:00:00` |
+| **Trip Context** | `CONTEXT_SUSPICIOUS_DURATION` (`79` trips) | **5,869** | Trip elapsed span `> 14,400 s` (`4 hours`, e.g., `18:10:00` → `44:20:00`), now fully exposed without `>=48h` masking |
+| **Trip Context** | `CONTEXT_CHRONOLOGY_INCONSISTENT` / `SEQUENCE_ERROR` | **0** | Zero negative dwell/stop regressions or sequence errors |
+| **Info** | Trips with repeated stops (loop/turning info) | **1,268** | Preserved as informational |
 
 ---
 
