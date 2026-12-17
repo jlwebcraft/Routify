@@ -1,0 +1,17 @@
+route_id,agency_id,route_short_name,route_long_name,route_type,data_origin,verification_status,source_record_id
+Chandkheda To Pathikashram,GTSL,Chandkheda To Pathikashram,Chandkheda To Pathikashram ⇆ Chandkheda To Pathikashram,3,gtfs_community,PARTIALLY_VERIFIED,SRC_GTFS_COMPAT_20260930
+Chiloda To Pathikashram,GTSL,Chiloda To Pathikashram,Chiloda To Pathikashram ⇆ Chiloda To Pathikashram,3,gtfs_community,PARTIALLY_VERIFIED,SRC_GTFS_COMPAT_20260930
+Kalol To Pathikashram Via Dhamasana,GTSL,Kalol To Pathikashram Via Dhamasana,Kalol To Pathikashram Via Dhamasana ⇆ Kalol To Pathikashram Via Dhamasana,3,gtfs_community,PARTIALLY_VERIFIED,SRC_GTFS_COMPAT_20260930
+Kalol To Pathikashram Via Sardhav,GTSL,Kalol To Pathikashram Via Sardhav,Kalol To Pathikashram Via Sardhav ⇆ Kalol To Pathikashram Via Sardhav,3,gtfs_community,PARTIALLY_VERIFIED,SRC_GTFS_COMPAT_20260930
+Mansa To Pathikashram,GTSL,Mansa To Pathikashram,Mansa To Pathikashram ⇆ Mansa To Pathikashram,3,gtfs_community,PARTIALLY_VERIFIED,SRC_GTFS_COMPAT_20260930
+Pathikashram To Chandkheda,GTSL,Pathikashram To Chandkheda,Pathikashram To Chandkheda ⇆ Pathikashram To Chandkheda,3,gtfs_community,PARTIALLY_VERIFIED,SRC_GTFS_COMPAT_20260930
+Pathikashram To Chiloda,GTSL,Pathikashram To Chiloda,Pathikashram To Chiloda ⇆ Pathikashram To Chiloda,3,gtfs_community,PARTIALLY_VERIFIED,SRC_GTFS_COMPAT_20260930
+Pathikashram To Kalol Via Dhamasana,GTSL,Pathikashram To Kalol Via Dhamasana,Pathikashram To Kalol Via Dhamasana ⇆ Pathikashram To Kalol Via Dhamasana,3,gtfs_community,PARTIALLY_VERIFIED,SRC_GTFS_COMPAT_20260930
+Pathikashram To Kalol Via Sardhav,GTSL,Pathikashram To Kalol Via Sardhav,Pathikashram To Kalol Via Sardhav ⇆ Pathikashram To Kalol Via Sardhav,3,gtfs_community,PARTIALLY_VERIFIED,SRC_GTFS_COMPAT_20260930
+Pathikashram To Mansa,GTSL,Pathikashram To Mansa,Pathikashram To Mansa ⇆ Pathikashram To Mansa,3,gtfs_community,PARTIALLY_VERIFIED,SRC_GTFS_COMPAT_20260930
+Pathikashram To Pethapur,GTSL,Pathikashram To Pethapur,Pathikashram To Pethapur ⇆ Pathikashram To Pethapur,3,gtfs_community,PARTIALLY_VERIFIED,SRC_GTFS_COMPAT_20260930
+Pathikashram To Pundhara,GTSL,Pathikashram To Pundhara,Pathikashram To Pundhara ⇆ Pathikashram To Pundhara,3,gtfs_community,PARTIALLY_VERIFIED,SRC_GTFS_COMPAT_20260930
+Pathikashram To Unava,GTSL,Pathikashram To Unava,Pathikashram To Unava ⇆ Pathikashram To Unava,3,gtfs_community,PARTIALLY_VERIFIED,SRC_GTFS_COMPAT_20260930
+Pethapur To Pathikashram,GTSL,Pethapur To Pathikashram,Pethapur To Pathikashram ⇆ Pethapur To Pathikashram,3,gtfs_community,PARTIALLY_VERIFIED,SRC_GTFS_COMPAT_20260930
+Pundhara To Pathikashram,GTSL,Pundhara To Pathikashram,Pundhara To Pathikashram ⇆ Pundhara To Pathikashram,3,gtfs_community,PARTIALLY_VERIFIED,SRC_GTFS_COMPAT_20260930
+Unava To Pathikashram,GTSL,Unava To Pathikashram,Unava To Pathikashram ⇆ Unava To Pathikashram,3,gtfs_community,PARTIALLY_VERIFIED,SRC_GTFS_COMPAT_20260930

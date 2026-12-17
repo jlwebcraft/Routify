@@ -1,0 +1,718 @@
+{
+  "manifest_version": "1.0",
+  "phase": "Phase 2 \u2014 Data Cleaning and Preparation",
+  "transformation_version": "1.0.0",
+  "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+  "total_processed_files": 33,
+  "files": [
+    {
+      "processed_file_path": "data/processed/gtfs/agencies.csv",
+      "file_size_bytes": 428,
+      "sha256": "5c2e82cfe6bb166d9b2da356138be33b6e0b51d43db1098cb58259a7fe9738c2",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a"
+      },
+      "transformation_script": "scripts/data/clean_gtfs.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 2,
+      "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
+      "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
+    },
+    {
+      "processed_file_path": "data/processed/gtfs/brts_areas.csv",
+      "file_size_bytes": 17150,
+      "sha256": "2613fb9737490cf5e2cea3e0998a6e0299876597fa91eac68abad76f299a9d8b",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a"
+      },
+      "transformation_script": "scripts/data/clean_gtfs.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 191,
+      "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
+      "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
+    },
+    {
+      "processed_file_path": "data/processed/gtfs/brts_fare_leg_rules.csv",
+      "file_size_bytes": 11021780,
+      "sha256": "29c4b0ea3d23ebc58346104c5c09af5fb687a02adb2707960e8e6787adae45f2",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a"
+      },
+      "transformation_script": "scripts/data/clean_gtfs.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 108870,
+      "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
+      "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
+    },
+    {
+      "processed_file_path": "data/processed/gtfs/brts_fare_products.csv",
+      "file_size_bytes": 2557,
+      "sha256": "c1dd25043cd30f595a82718fa7960f4444e8378da2aad717112eb7b1b8826732",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a"
+      },
+      "transformation_script": "scripts/data/clean_gtfs.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 22,
+      "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
+      "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
+    },
+    {
+      "processed_file_path": "data/processed/gtfs/brts_rider_categories.csv",
+      "file_size_bytes": 271,
+      "sha256": "76d47aa14fe6a5d004ef42e585d52d6980e1ff68a25633c7c2edecc97415f7ad",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a"
+      },
+      "transformation_script": "scripts/data/clean_gtfs.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 2,
+      "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
+      "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
+    },
+    {
+      "processed_file_path": "data/processed/gtfs/brts_stop_areas.csv",
+      "file_size_bytes": 15569,
+      "sha256": "e2f6d5f3dc32a863d3919d8ca0acac8a461a1a4734722ab7ed04dc7e90a897b5",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a"
+      },
+      "transformation_script": "scripts/data/clean_gtfs.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 191,
+      "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
+      "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
+    },
+    {
+      "processed_file_path": "data/processed/gtfs/calendar.csv",
+      "file_size_bytes": 306,
+      "sha256": "f39c91728002f92ddd2ffd78d9329aad64c917a9844987f52691e50fffea16db",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a"
+      },
+      "transformation_script": "scripts/data/clean_gtfs.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 1,
+      "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
+      "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
+    },
+    {
+      "processed_file_path": "data/processed/gtfs/quarantined_shapes.csv",
+      "file_size_bytes": 14386561,
+      "sha256": "f2ff47308d61d06f3eb7eb0bdcb4fde18ccdcc636eda79e8f9e6de783202d0e7",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a"
+      },
+      "transformation_script": "scripts/data/clean_gtfs.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 242332,
+      "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
+      "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
+    },
+    {
+      "processed_file_path": "data/processed/gtfs/routes.csv",
+      "file_size_bytes": 70241,
+      "sha256": "f7f1e97f9cf4ab7889e5252dc368991410e307e68f071810c058c462876f7ab5",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a"
+      },
+      "transformation_script": "scripts/data/clean_gtfs.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 623,
+      "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
+      "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
+    },
+    {
+      "processed_file_path": "data/processed/gtfs/stop_times.csv",
+      "file_size_bytes": 83834825,
+      "sha256": "7f92e12541c418ec6713db08196e043944ed0a7a189007ced516bc13ab311827",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a"
+      },
+      "transformation_script": "scripts/data/clean_gtfs.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 642341,
+      "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
+      "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
+    },
+    {
+      "processed_file_path": "data/processed/gtfs/stops.csv",
+      "file_size_bytes": 390850,
+      "sha256": "5084e941ca2a89d112dca80f59f611119a3236156f0954530fb1778f1dadd518",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a"
+      },
+      "transformation_script": "scripts/data/clean_gtfs.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 3129,
+      "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
+      "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
+    },
+    {
+      "processed_file_path": "data/processed/gtfs/trips.csv",
+      "file_size_bytes": 1591668,
+      "sha256": "e0d77cbad8ed2f0c48389929cd2cca12f13989fc91c6811eb4f8b20a0e59dce6",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a"
+      },
+      "transformation_script": "scripts/data/clean_gtfs.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 14107,
+      "source_provenance": "gtfs_community (AMTS & AJL primary; GTSL excluded; unresolved municipal redistribution license)",
+      "known_limitations": "Single uniform daily calendar row; orphaned shapes quarantined; 3,917 stop_times >=24h; no AMTS fares."
+    },
+    {
+      "processed_file_path": "data/processed/interchange/validated_interchanges.csv",
+      "file_size_bytes": 5313,
+      "sha256": "4d140ed6b0bd395de43780263f1f003746a67dc14fb7957bae536a7bef3a3bad",
+      "input_raw_file_paths": [
+        "data/raw/manual/interchange_hubs.csv",
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/osm/ahmedabad_osm_transit.json",
+        "data/raw/osm/ahmedabad_osm_walking.json"
+      ],
+      "input_checksums": {
+        "data/raw/manual/interchange_hubs.csv": "75907ec4bd29db1aebd11401ac94bf1783c4b1d8f7ef90e542787b6fb2dee676",
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/osm/ahmedabad_osm_transit.json": "fbf7f1c796ae8508aaca6411c487f1bea3348342316f3a014c00ea01d57639fe",
+        "data/raw/osm/ahmedabad_osm_walking.json": "0a0f02c475c39e7d19485815c1bad6f91de020e3650265e71232856a34232140"
+      },
+      "transformation_script": "scripts/data/validate_interchanges.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 15,
+      "source_provenance": "manual_verified + openstreetmap + gtfs_community",
+      "known_limitations": "High-ratio snap-overhead pairs marked REQUIRES_REVIEW; Haversine fallbacks marked estimated."
+    },
+    {
+      "processed_file_path": "data/processed/metro/metro_line_stations.csv",
+      "file_size_bytes": 13450,
+      "sha256": "4d4a1295776bafa3b0258410265ba02e80f14138d2f22cd30859385e85457934",
+      "input_raw_file_paths": [
+        "data/raw/manual/metro_manual_baseline.csv"
+      ],
+      "input_checksums": {
+        "data/raw/manual/metro_manual_baseline.csv": "7e9269b693f1d81e4afbab8eb56e72eabcf77b883790832e502f2d1980e1f915"
+      },
+      "transformation_script": "scripts/data/clean_metro.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 57,
+      "source_provenance": "manual_verified (official GMRC portal & w.e.f. 18.05.2026 timetables)",
+      "known_limitations": "54 operational stations; 8 WIP stations excluded; no intermediate departure timetable; summary vs get_fare diffs preserved."
+    },
+    {
+      "processed_file_path": "data/processed/metro/metro_stations.csv",
+      "file_size_bytes": 5225,
+      "sha256": "644b361bf1aed3bbae262c6249b684db36dd9df8bc8cd73e6996d6b6a9931149",
+      "input_raw_file_paths": [
+        "data/raw/manual/metro_manual_baseline.csv"
+      ],
+      "input_checksums": {
+        "data/raw/manual/metro_manual_baseline.csv": "7e9269b693f1d81e4afbab8eb56e72eabcf77b883790832e502f2d1980e1f915"
+      },
+      "transformation_script": "scripts/data/clean_metro.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 54,
+      "source_provenance": "manual_verified (official GMRC portal & w.e.f. 18.05.2026 timetables)",
+      "known_limitations": "54 operational stations; 8 WIP stations excluded; no intermediate departure timetable; summary vs get_fare diffs preserved."
+    },
+    {
+      "processed_file_path": "data/processed/osm/osm_gtfs_metro_matches.csv",
+      "file_size_bytes": 24280,
+      "sha256": "ed5640059d2daa8db2157a81eee7e4bf6825bf1bc15a7d697d69f332617d14c8",
+      "input_raw_file_paths": [
+        "data/raw/osm/ahmedabad_osm_transit.json",
+        "data/raw/osm/ahmedabad_osm_walking.json",
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/manual/metro_manual_baseline.csv"
+      ],
+      "input_checksums": {
+        "data/raw/osm/ahmedabad_osm_transit.json": "fbf7f1c796ae8508aaca6411c487f1bea3348342316f3a014c00ea01d57639fe",
+        "data/raw/osm/ahmedabad_osm_walking.json": "0a0f02c475c39e7d19485815c1bad6f91de020e3650265e71232856a34232140",
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/manual/metro_manual_baseline.csv": "7e9269b693f1d81e4afbab8eb56e72eabcf77b883790832e502f2d1980e1f915"
+      },
+      "transformation_script": "scripts/data/clean_osm.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 249,
+      "source_provenance": "openstreetmap (ODbL v1.0, Overpass FR)",
+      "known_limitations": "Walking geometry excludes arterial streets; strictly for journey walking distance."
+    },
+    {
+      "processed_file_path": "data/processed/osm/osm_transit_features.csv",
+      "file_size_bytes": 72150,
+      "sha256": "23010625e4810e477ddaeb9303b28cb54c6369c96b35dab8ea01aca0de84a043",
+      "input_raw_file_paths": [
+        "data/raw/osm/ahmedabad_osm_transit.json",
+        "data/raw/osm/ahmedabad_osm_walking.json",
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/manual/metro_manual_baseline.csv"
+      ],
+      "input_checksums": {
+        "data/raw/osm/ahmedabad_osm_transit.json": "fbf7f1c796ae8508aaca6411c487f1bea3348342316f3a014c00ea01d57639fe",
+        "data/raw/osm/ahmedabad_osm_walking.json": "0a0f02c475c39e7d19485815c1bad6f91de020e3650265e71232856a34232140",
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/manual/metro_manual_baseline.csv": "7e9269b693f1d81e4afbab8eb56e72eabcf77b883790832e502f2d1980e1f915"
+      },
+      "transformation_script": "scripts/data/clean_osm.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 445,
+      "source_provenance": "openstreetmap (ODbL v1.0, Overpass FR)",
+      "known_limitations": "Walking geometry excludes arterial streets; strictly for journey walking distance."
+    },
+    {
+      "processed_file_path": "data/processed/osm/osm_walking_edges.csv",
+      "file_size_bytes": 1218663,
+      "sha256": "e567e85b06b4ec500b982c1e931b5c116861f13549d2d94586851cd4d763a777",
+      "input_raw_file_paths": [
+        "data/raw/osm/ahmedabad_osm_transit.json",
+        "data/raw/osm/ahmedabad_osm_walking.json",
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/manual/metro_manual_baseline.csv"
+      ],
+      "input_checksums": {
+        "data/raw/osm/ahmedabad_osm_transit.json": "fbf7f1c796ae8508aaca6411c487f1bea3348342316f3a014c00ea01d57639fe",
+        "data/raw/osm/ahmedabad_osm_walking.json": "0a0f02c475c39e7d19485815c1bad6f91de020e3650265e71232856a34232140",
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/manual/metro_manual_baseline.csv": "7e9269b693f1d81e4afbab8eb56e72eabcf77b883790832e502f2d1980e1f915"
+      },
+      "transformation_script": "scripts/data/clean_osm.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 14142,
+      "source_provenance": "openstreetmap (ODbL v1.0, Overpass FR)",
+      "known_limitations": "Walking geometry excludes arterial streets; strictly for journey walking distance."
+    },
+    {
+      "processed_file_path": "data/processed/osm/osm_walking_nodes.csv",
+      "file_size_bytes": 1023767,
+      "sha256": "024726038f26f3f10005a88a083b25c682e96eec7ef4258cb9f7d7b90abeda1b",
+      "input_raw_file_paths": [
+        "data/raw/osm/ahmedabad_osm_transit.json",
+        "data/raw/osm/ahmedabad_osm_walking.json",
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/manual/metro_manual_baseline.csv"
+      ],
+      "input_checksums": {
+        "data/raw/osm/ahmedabad_osm_transit.json": "fbf7f1c796ae8508aaca6411c487f1bea3348342316f3a014c00ea01d57639fe",
+        "data/raw/osm/ahmedabad_osm_walking.json": "0a0f02c475c39e7d19485815c1bad6f91de020e3650265e71232856a34232140",
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/manual/metro_manual_baseline.csv": "7e9269b693f1d81e4afbab8eb56e72eabcf77b883790832e502f2d1980e1f915"
+      },
+      "transformation_script": "scripts/data/clean_osm.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 14526,
+      "source_provenance": "openstreetmap (ODbL v1.0, Overpass FR)",
+      "known_limitations": "Walking geometry excludes arterial streets; strictly for journey walking distance."
+    },
+    {
+      "processed_file_path": "data/processed/reports/excluded_gtsl_routes.csv",
+      "file_size_bytes": 2969,
+      "sha256": "d91f968f64d0cc661d6a0808021994f67444fe3b41be28356b5d99f9746386c1",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a"
+      },
+      "transformation_script": "scripts/data/clean_gtfs.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 16,
+      "source_provenance": "gtfs_community",
+      "known_limitations": "See gtfs_cleaning_summary.json."
+    },
+    {
+      "processed_file_path": "data/processed/reports/excluded_gtsl_stops.csv",
+      "file_size_bytes": 9169,
+      "sha256": "ce1e0d6000dbfb698e4ca58fdaf3021a9464c56766d05fa16d65c4c3b109548a",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a"
+      },
+      "transformation_script": "scripts/data/clean_gtfs.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 74,
+      "source_provenance": "gtfs_community",
+      "known_limitations": "See gtfs_cleaning_summary.json."
+    },
+    {
+      "processed_file_path": "data/processed/reports/gtfs_calendar_limitation.json",
+      "file_size_bytes": 315,
+      "sha256": "65951eaf251e37fbe171f259504378480ce89dbb77b64ab22fe7c34fe25ed738",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a"
+      },
+      "transformation_script": "scripts/data/clean_gtfs.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 5,
+      "source_provenance": "gtfs_community",
+      "known_limitations": "See gtfs_cleaning_summary.json."
+    },
+    {
+      "processed_file_path": "data/processed/reports/gtfs_cleaning_summary.json",
+      "file_size_bytes": 1773,
+      "sha256": "c43b0e606a40c03ef0ab259a70c42967301fbdc7e4da240c56f7fbf70b77f39c",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a"
+      },
+      "transformation_script": "scripts/data/clean_gtfs.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 7,
+      "source_provenance": "gtfs_community",
+      "known_limitations": "See gtfs_cleaning_summary.json."
+    },
+    {
+      "processed_file_path": "data/processed/reports/gtfs_fares_audit.json",
+      "file_size_bytes": 787,
+      "sha256": "6477b290ccb36fc77b8ea3d9baddfa63890dff8b2efcf67d5cdf4c0ce65dfd48",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a"
+      },
+      "transformation_script": "scripts/data/clean_gtfs.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 14,
+      "source_provenance": "gtfs_community",
+      "known_limitations": "See gtfs_cleaning_summary.json."
+    },
+    {
+      "processed_file_path": "data/processed/reports/gtfs_route_collisions.csv",
+      "file_size_bytes": 20419,
+      "sha256": "74f58496d8a4e5a3c847fe8e0031905085fef6d049ba6a914ccaf98aa79d282e",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a"
+      },
+      "transformation_script": "scripts/data/clean_gtfs.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 383,
+      "source_provenance": "gtfs_community",
+      "known_limitations": "See gtfs_cleaning_summary.json."
+    },
+    {
+      "processed_file_path": "data/processed/reports/gtfs_stop_times_anomalies.csv",
+      "file_size_bytes": 134521,
+      "sha256": "aad1758f1ba8b8e6ef6e7a93b9ffe384354a52863c4d7d8a97824b9a585649e4",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a"
+      },
+      "transformation_script": "scripts/data/clean_gtfs.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 1951,
+      "source_provenance": "gtfs_community",
+      "known_limitations": "See gtfs_cleaning_summary.json."
+    },
+    {
+      "processed_file_path": "data/processed/reports/gtfs_stops_review_report.csv",
+      "file_size_bytes": 9874,
+      "sha256": "786ec75a9b9f5f735ef7962a779939e425dbc438af732494ac3993a5ec2ce416",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a"
+      },
+      "transformation_script": "scripts/data/clean_gtfs.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 146,
+      "source_provenance": "gtfs_community",
+      "known_limitations": "See gtfs_cleaning_summary.json."
+    },
+    {
+      "processed_file_path": "data/processed/reports/gtfs_variant_omitted_stops.csv",
+      "file_size_bytes": 2227,
+      "sha256": "48a7cf1c441f62ccc1c709937073d6bda24f81e755faf7ca873b84767dd614f3",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a"
+      },
+      "transformation_script": "scripts/data/clean_gtfs.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 32,
+      "source_provenance": "gtfs_community",
+      "known_limitations": "See gtfs_cleaning_summary.json."
+    },
+    {
+      "processed_file_path": "data/processed/reports/interchange_validation_report.json",
+      "file_size_bytes": 2349,
+      "sha256": "0d0193a5e8a788338c5461780483eeb890334e95c6953b9e8d591b589d1921a8",
+      "input_raw_file_paths": [
+        "data/raw/manual/interchange_hubs.csv",
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/osm/ahmedabad_osm_transit.json",
+        "data/raw/osm/ahmedabad_osm_walking.json"
+      ],
+      "input_checksums": {
+        "data/raw/manual/interchange_hubs.csv": "75907ec4bd29db1aebd11401ac94bf1783c4b1d8f7ef90e542787b6fb2dee676",
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/osm/ahmedabad_osm_transit.json": "fbf7f1c796ae8508aaca6411c487f1bea3348342316f3a014c00ea01d57639fe",
+        "data/raw/osm/ahmedabad_osm_walking.json": "0a0f02c475c39e7d19485815c1bad6f91de020e3650265e71232856a34232140"
+      },
+      "transformation_script": "scripts/data/validate_interchanges.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 8,
+      "source_provenance": "manual_verified + openstreetmap",
+      "known_limitations": "See interchange_validation_report.json."
+    },
+    {
+      "processed_file_path": "data/processed/reports/metro_cleaning_report.json",
+      "file_size_bytes": 2987,
+      "sha256": "a8b253daa199b29fdfa567fefadc44157c5ab5645bfa405084882ee3bb24aeea",
+      "input_raw_file_paths": [
+        "data/raw/manual/metro_manual_baseline.csv"
+      ],
+      "input_checksums": {
+        "data/raw/manual/metro_manual_baseline.csv": "7e9269b693f1d81e4afbab8eb56e72eabcf77b883790832e502f2d1980e1f915"
+      },
+      "transformation_script": "scripts/data/clean_metro.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 11,
+      "source_provenance": "manual_verified",
+      "known_limitations": "See metro_cleaning_report.json."
+    },
+    {
+      "processed_file_path": "data/processed/reports/osm_cleaning_report.json",
+      "file_size_bytes": 1799,
+      "sha256": "0f831bb8ac62f995bbcdf8284064cb9339f74ddfa419665cd1e6dfc18f3ae8dd",
+      "input_raw_file_paths": [
+        "data/raw/osm/ahmedabad_osm_transit.json",
+        "data/raw/osm/ahmedabad_osm_walking.json"
+      ],
+      "input_checksums": {
+        "data/raw/osm/ahmedabad_osm_transit.json": "fbf7f1c796ae8508aaca6411c487f1bea3348342316f3a014c00ea01d57639fe",
+        "data/raw/osm/ahmedabad_osm_walking.json": "0a0f02c475c39e7d19485815c1bad6f91de020e3650265e71232856a34232140"
+      },
+      "transformation_script": "scripts/data/clean_osm.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 5,
+      "source_provenance": "openstreetmap (ODbL v1.0)",
+      "known_limitations": "See osm_cleaning_report.json."
+    },
+    {
+      "processed_file_path": "data/processed/reports/osm_transit_duplicates.csv",
+      "file_size_bytes": 8466,
+      "sha256": "780e927568c3b0b3d8929be1714c97bfacf73f5fde0d8e5921481f8ffa7b995b",
+      "input_raw_file_paths": [
+        "data/raw/osm/ahmedabad_osm_transit.json",
+        "data/raw/osm/ahmedabad_osm_walking.json"
+      ],
+      "input_checksums": {
+        "data/raw/osm/ahmedabad_osm_transit.json": "fbf7f1c796ae8508aaca6411c487f1bea3348342316f3a014c00ea01d57639fe",
+        "data/raw/osm/ahmedabad_osm_walking.json": "0a0f02c475c39e7d19485815c1bad6f91de020e3650265e71232856a34232140"
+      },
+      "transformation_script": "scripts/data/clean_osm.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 115,
+      "source_provenance": "openstreetmap (ODbL v1.0)",
+      "known_limitations": "See osm_cleaning_report.json."
+    },
+    {
+      "processed_file_path": "data/processed/reports/raw_integrity_report.json",
+      "file_size_bytes": 8591,
+      "sha256": "5fb1445a75b36a4fdceaee7d1dc11351bcb8f8bf07cd36ccb01f431347b7835c",
+      "input_raw_file_paths": [
+        "data/raw/gtfs/gtfs.zip",
+        "data/raw/gtfs/gtfs_compat.zip",
+        "data/raw/gtfs/mdb-3131-202610010020.zip",
+        "data/raw/osm/ahmedabad_osm_transit.json",
+        "data/raw/osm/ahmedabad_osm_walking.json",
+        "data/raw/supplementary/GMRCL-Metro-Train-Timetable-w.e.f.-18.05.2026.pdf",
+        "data/raw/supplementary/GMRCL-Revised-Time-Table-18.05.2026.jpg",
+        "data/raw/supplementary/GMRCL-Train-Time-Table-18.05.2026.jpeg",
+        "data/raw/supplementary/BRTS-timetable.jpg",
+        "data/raw/supplementary/BRTS-student-pass.pdf",
+        "data/raw/supplementary/BRTS-monthly-quarterly-pass.pdf",
+        "data/raw/manual/metro_manual_baseline.csv",
+        "data/raw/manual/interchange_hubs.csv"
+      ],
+      "input_checksums": {
+        "data/raw/gtfs/gtfs.zip": "abb4d451c51db0f583f60fe9db8fa90a1fc87273eef399b4acc621e918a71099",
+        "data/raw/gtfs/gtfs_compat.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/gtfs/mdb-3131-202610010020.zip": "b878a204b052a1b04604ef7677240b30a2180283abb3e5d0d246a07779bde72a",
+        "data/raw/osm/ahmedabad_osm_transit.json": "fbf7f1c796ae8508aaca6411c487f1bea3348342316f3a014c00ea01d57639fe",
+        "data/raw/osm/ahmedabad_osm_walking.json": "0a0f02c475c39e7d19485815c1bad6f91de020e3650265e71232856a34232140",
+        "data/raw/supplementary/GMRCL-Metro-Train-Timetable-w.e.f.-18.05.2026.pdf": "9e29db6beeb223e9c4d86b28d04e0c86f853c9dcdc356bda72108faa91265c15",
+        "data/raw/supplementary/GMRCL-Revised-Time-Table-18.05.2026.jpg": "0fd75930293cd50da52e22c09ab61cbdbc45d4495655851a91e3fbadef51150e",
+        "data/raw/supplementary/GMRCL-Train-Time-Table-18.05.2026.jpeg": "6be599d5c79c78a50a0b4e5217441586d842b9a4be3b62e1fb82c1a227d20528",
+        "data/raw/supplementary/BRTS-timetable.jpg": "b9bd92cf9eee430437275e2702c1e0197b05571e16ac9f37d12e9584e0842f9f",
+        "data/raw/supplementary/BRTS-student-pass.pdf": "5dab963ebb6b59c04403a2dde36f1375a23efbe242391ba1faceb0157ea1dac6",
+        "data/raw/supplementary/BRTS-monthly-quarterly-pass.pdf": "f45583bca3e88c8383ba758a47304200af4ca52d0f6cb46161ab89c584c998c6",
+        "data/raw/manual/metro_manual_baseline.csv": "7e9269b693f1d81e4afbab8eb56e72eabcf77b883790832e502f2d1980e1f915",
+        "data/raw/manual/interchange_hubs.csv": "75907ec4bd29db1aebd11401ac94bf1783c4b1d8f7ef90e542787b6fb2dee676"
+      },
+      "transformation_script": "scripts/data/validate_raw.py",
+      "transformation_version": "1.0.0",
+      "processing_timestamp": "2026-12-17T19:41:16.384729+00:00",
+      "record_count": 7,
+      "source_provenance": "raw_integrity_audit",
+      "known_limitations": "Verification against Phase 1 MANIFEST.json."
+    }
+  ]
+}

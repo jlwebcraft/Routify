@@ -1,0 +1,384 @@
+agency_id,route_short_name,collision_group_size,route_id,route_long_name
+AMTS,102,3,102-1,Akshardham Mandir (Gandhinagar) ⇆ Vadaj
+AMTS,102,3,102-2,Lal Darwaja ⇆ Akshardham Mandir (Gandhinagar)
+AMTS,102,3,102-3,Akshardham Mandir (Gandhinagar) ⇆ Maninagar
+AMTS,103,3,103-1,Bhakti Circle ⇆ Gujarat University
+AMTS,103,3,103-2,Bhakti Circle ⇆ Sarangpur
+AMTS,103,3,103-3,Gujarat University ⇆ Sarangpur
+AMTS,109,6,109-1,Amba Township Sector-5 (Trimandir) ⇆ G.E.B (Naroda)
+AMTS,109,6,109-2,Amba Township Sector-5 (Trimandir) ⇆ Naroda
+AMTS,109,6,109-3,Chandkheda Gam ⇆ Amba Township Sector-5 (Trimandir)
+AMTS,109,6,109-4,Chandkheda Gam ⇆ Naroda
+AMTS,109,6,109-5,G.E.B (Naroda) ⇆ Chandkheda Gam
+AMTS,109,6,109-6,Kotarpur Approach ⇆ Naroda
+AMTS,112,2,112-1,Kubernagar Bangla ⇆ Lal Darwaja
+AMTS,112,2,112-2,Meghaninagar ⇆ Lal Darwaja
+AMTS,116,2,116-1,Dani Limda Gam ⇆ Civil Hospital
+AMTS,116,2,116-2,Dani Limda Gam ⇆ Sarangpur
+AMTS,117,3,117-1,Meghaninagar ⇆ Sarangpur
+AMTS,117,3,117-2,Meghaninagar ⇆ Navapura Gam (Gate)
+AMTS,117,3,117-3,Sarangpur ⇆ Navapura Gam (Gate)
+AMTS,117/1,2,117/1-1,Miroli Gam ⇆ Sarangpur
+AMTS,117/1,2,117/1-2,Sarangpur ⇆ Kamod Gam
+AMTS,123,3,123-1,Sitarambapa Chowk (Gopal Chowk) ⇆ Vasna
+AMTS,123,3,123-2,Lal Darwaja ⇆ Vasna
+AMTS,123,3,123-3,Lal Darwaja ⇆ Sitarambapa Chowk (Gopal Chowk)
+AMTS,123sh,4,123sh-1,Sitarambapa Chowk (Gopal Chowk) ⇆ Lal Darwaja
+AMTS,123sh,4,123sh-2,Sitarambapa Chowk (Gopal Chowk) ⇆ Sarangpur
+AMTS,123sh,4,123sh-3,Lal Darwaja ⇆ Krushnanagar
+AMTS,123sh,4,123sh-4,Sarangpur ⇆ Krushnanagar
+AMTS,125,3,125-1,Karoli Gam ⇆ Lal Darwaja
+AMTS,125,3,125-2,Lal Darwaja ⇆ Vehlal Gam
+AMTS,125,3,125-3,Naroda ⇆ Karoli Gam
+AMTS,125/1,2,125/1-1,Sarangpur ⇆ Dabhoda Gam
+AMTS,125/1,2,125/1-2,Naroda ⇆ Dabhoda Gam
+AMTS,127,2,127-1,Bhakti Circle ⇆ Sarangpur
+AMTS,127,2,127-2,Bhakti Circle ⇆ Memco
+AMTS,128,4,128-1,Naroda Industrial Township( MuthiyaGam ) ⇆ Nigam Society
+AMTS,128,4,128-2,Naroda Industrial Township( MuthiyaGam ) ⇆ Sarangpur
+AMTS,128,4,128-3,Nigam Society ⇆ Sarangpur
+AMTS,128,4,128-4,Naroda ⇆ Sarangpur
+AMTS,13/1,4,13/1-1,Ranip Gam ⇆ Prakash Vidhyalay (Isanpur)
+AMTS,13/1,4,13/1-2,Lal Darwaja ⇆ Prakash Vidhyalay (Isanpur)
+AMTS,13/1,4,13/1-3,Lal Darwaja ⇆ Ranip Gam
+AMTS,13/1,4,13/1-4,Ranip Gam ⇆ Vadaj
+AMTS,130/4,2,130/4-1,Nava Vadaj ⇆ Memco
+AMTS,130/4,2,130/4-2,Manmohan Park ⇆ Nava Vadaj
+AMTS,130sh,6,130sh-1,Lambha Gam ⇆ Naroda Industrial Township( MuthiyaGam )
+AMTS,130sh,6,130sh-2,Lambha Gam ⇆ Isanpur (BRTS)
+AMTS,130sh,6,130sh-3,Naroda ⇆ Narol Circle (BRTS)
+AMTS,130sh,6,130sh-4,Lambha Gam ⇆ Naroda
+AMTS,130sh,6,130sh-5,Naroda Industrial Township( MuthiyaGam ) ⇆ Naroda
+AMTS,130sh,6,130sh-6,Naroda Industrial Township( MuthiyaGam ) ⇆ Isanpur (BRTS)
+AMTS,134/1,2,134/1-1,Lal Darwaja ⇆ Bhakti Circle
+AMTS,134/1,2,134/1-2,Sarangpur ⇆ Bhakti Circle
+AMTS,135,5,135-1,Bhakti Circle ⇆ Lal Darwaja
+AMTS,135,5,135-2,Bhakti Circle ⇆ Sarangpur
+AMTS,135,5,135-3,Khodiyar Mandir (Nikol) ⇆ Lal Darwaja
+AMTS,135,5,135-4,Pramukh Swaminagar (Bapunagar Tollnaka) ⇆ Lal Darwaja
+AMTS,135,5,135-5,Pramukh Swaminagar (Bapunagar Tollnaka) ⇆ Bhakti Circle
+AMTS,136,5,136-1,Sattadhar Society ⇆ G.E.B (Naroda)
+AMTS,136,5,136-2,Sattadhar Society ⇆ Sarangpur
+AMTS,136,5,136-3,Manmohan Park ⇆ Gujarat University
+AMTS,136,5,136-4,G.E.B (Naroda) ⇆ Sarangpur
+AMTS,136,5,136-5,Sarangpur ⇆ Manmohan Park
+AMTS,137/1,2,137/1-1,Ramdev Masala ⇆ Asarva Railway Station
+AMTS,137/1,2,137/1-2,Ramdev Masala ⇆ Vadaj
+AMTS,137M,7,137M-1,Manmohan Park ⇆ Lapakaman Gam
+AMTS,137M,7,137M-2,Manmohan Park ⇆ Vadaj
+AMTS,137M,7,137M-3,Vadaj ⇆ Lapakaman Gam
+AMTS,137M,7,137M-4,Lapakaman Gam ⇆ Kalupur
+AMTS,137M,7,137M-5,Bapunagar ⇆ Manmohan Park
+AMTS,137M,7,137M-6,Lapakaman Gam ⇆ Bapunagar
+AMTS,137M,7,137M-7,Kalupur ⇆ Manmohan Park
+AMTS,137sh,2,137sh-1,Ramdev Masala ⇆ Bapunagar
+AMTS,137sh,2,137sh-2,Bapunagar ⇆ Vadaj
+AMTS,138,3,138-1,Gujarat University ⇆ Bapunagar
+AMTS,138,3,138-2,Bapunagar ⇆ Lal Darwaja
+AMTS,138,3,138-3,Gujarat University ⇆ Lal Darwaja
+AMTS,138/1,2,138/1-1,Vadnagar  Patiya ⇆ Lal Darwaja
+AMTS,138/1,2,138/1-2,Lal Darwaja ⇆ Ghuma Gam
+AMTS,14,3,14-1,Nandej-Barejadi Gam ⇆ Lal Darwaja
+AMTS,14,3,14-2,Devdi Gam ⇆ Lal Darwaja
+AMTS,14,3,14-3,Lal Darwaja ⇆ Vatva Gam
+AMTS,14/1,2,14/1-1,Vatva Railway Station ⇆ Lal Darwaja
+AMTS,14/1,2,14/1-2,Isanpur ⇆ Vatva Railway Station
+AMTS,142,4,142-1,Gujarat University ⇆ Vastral Gam
+AMTS,142,4,142-2,Lal Darwaja ⇆ Gujarat University
+AMTS,142,4,142-3,Vastral Metro Station ⇆ Sarangpur
+AMTS,142,4,142-4,Vastral Gam ⇆ Lal Darwaja
+AMTS,142sh,3,142sh-1,Lal Darwaja ⇆ Vastral Gam
+AMTS,142sh,3,142sh-2,Sarangpur ⇆ Vastral Gam
+AMTS,142sh,3,142sh-3,Sukharam Mahadev ⇆ Sarangpur
+AMTS,143sh,2,143sh-1,Kubadthal Gam ⇆ Sarangpur
+AMTS,143sh,2,143sh-2,Sarangpur ⇆ Pasunj Gam
+AMTS,144,2,144-1,Gujarat University ⇆ Arbudanagar
+AMTS,144,2,144-2,Arbudanagar ⇆ Sarangpur
+AMTS,144/1,2,144/1-1,Madhav Homes ⇆ Lal Darwaja
+AMTS,144/1,2,144/1-2,Lal Darwaja ⇆ Shitalchhaya Society
+AMTS,146/1,5,146/1-1,Ranip Gam ⇆ Chinubhainagar
+AMTS,146/1,5,146/1-2,Ranip Gam ⇆ Nava Vadaj
+AMTS,146/1,5,146/1-3,Ranip Gam ⇆ Vadaj
+AMTS,146/1,5,146/1-4,Chinubhainagar ⇆ Ajit Mills
+AMTS,146/1,5,146/1-5,Vadaj ⇆ Chinubhainagar
+AMTS,147/1,2,147/1-1,Silver Oak University ⇆ Vastral Gam(Metro Station)
+AMTS,147/1,2,147/1-2,Vadaj ⇆ Silver Oak University
+AMTS,147/2,3,147/2-1,Vagheshwari Soc(Chandlodia Rly Station) ⇆ Swami Vivekanand Chowk(Vastral)
+AMTS,147/2,3,147/2-2,Kalupur ⇆ Swami Vivekanand Chowk(Vastral)
+AMTS,147/2,3,147/2-3,Vagheshwari Soc(Chandlodia Rly Station) ⇆ Kalupur Terminus
+AMTS,148,2,148-1,Naroda ⇆ Sarangpur
+AMTS,148,2,148-2,Sarangpur ⇆ Kathwada Gam
+AMTS,149,3,149-1,Haldharvas Patiya ⇆ Lal Darwaja
+AMTS,149,3,149-2,Ajit Mills Char Rasta (BRT) ⇆ Haldharvas Patiya
+AMTS,149,3,149-3,Haldharvas Patiya ⇆ Sarangpur
+AMTS,14sh,4,14sh-1,Geeta Mandir (BRT) ⇆ Ropda Gam
+AMTS,14sh,4,14sh-2,Lal Darwaja ⇆ Mahalakshmi Talav (Vatva)
+AMTS,14sh,4,14sh-3,Lal Darwaja ⇆ Nirmal Saroavar Bunglows
+AMTS,14sh,4,14sh-4,Ropda Gam ⇆ Lal Darwaja
+AMTS,150,5,150-1,Chinubhainagar ⇆ Sarkhej Gam
+AMTS,150,5,150-2,Sarangpur ⇆ Sarkhej Gam
+AMTS,150,5,150-3,Sarangpur ⇆ Chinubhainagar
+AMTS,150,5,150-4,Chinubhainagar ⇆ Ajit Mills Char Rasta (BRT)
+AMTS,150,5,150-5,Ajit Mills Char Rasta (BRT) ⇆ Sarkhej Gam
+AMTS,150sh,3,150sh-1,Vasna ⇆ Singarwa Patiya
+AMTS,150sh,3,150sh-2,Amts Staff Quarters ⇆ Singarwa Patiya
+AMTS,150sh,3,150sh-3,Singarwa Patiya ⇆ Sarangpur
+AMTS,151,4,151-1,Vivekanandnagar ⇆ Hatkeshwar Depo
+AMTS,151,4,151-2,Hatkeshwar Depo ⇆ Antariksh Colony (BRT)
+AMTS,151,4,151-3,Vivekanandnagar ⇆ Antariksh Colony (BRT)
+AMTS,151,4,151-4,Lal Darwaja ⇆ Vivekanandnagar
+AMTS,151/2,2,151/2-1,Nandej-Barejadi Gam ⇆ Maninagar
+AMTS,151/2,2,151/2-2,Maninagar ⇆ Vivekanandnagar
+AMTS,151/3,2,151/3-1,Hatkeshwar Depo ⇆ Nidharad Gam
+AMTS,151/3,2,151/3-2,Ghuma BRTS ⇆ Hatkeshwar Depo
+AMTS,151/4,4,151/4-1,Hatkeshwar Depo ⇆ Gujarat University
+AMTS,151/4,4,151/4-2,Raipur Darwaja ⇆ Hatkeshwar Depo
+AMTS,151/4,4,151/4-3,Hatkeshwar Depo ⇆ Lal Darwaja
+AMTS,151/4,4,151/4-4,Lal Darwaja ⇆ Gujarat University
+AMTS,152/1,2,152/1-1,Bakrol-Bujrang Gam ⇆ Lal Darwaja
+AMTS,152/1,2,152/1-2,Gatrad Gam ⇆ Lal Darwaja
+AMTS,16,6,16-1,Karai Gam ⇆ Vatva Railway Station
+AMTS,16,6,16-2,Karai Gam ⇆ Sarangpur
+AMTS,16,6,16-3,Maninagar ⇆ Someshwar Mahadev
+AMTS,16,6,16-4,Maninagar ⇆ Sarangpur
+AMTS,16,6,16-5,Sarangpur ⇆ Vatva Railway Station
+AMTS,16,6,16-6,Sarangpur ⇆ Someshwar Mahadev
+AMTS,160,2,160-1,Silver Oak University ⇆ Hatkeshwar Depo
+AMTS,160,2,160-2,Ramdev Masala ⇆ Hatkeshwar Depo
+AMTS,17,2,17-1,Meghaninagar ⇆ Karnavati Chowk-4 (New Narol)
+AMTS,17,2,17-2,Karnavati Chowk-4 (New Narol) ⇆ Maninagar
+AMTS,200,3,200-1,Maninagar ⇆ Maninagar
+AMTS,200,3,200-2,Maninagar ⇆ Vadaj
+AMTS,200,3,200-3,Civil Hospital ⇆ Memco
+AMTS,202,3,202-1,Vasna ⇆ Naroda
+AMTS,202,3,202-2,Sattadhar Society ⇆ Naroda
+AMTS,202,3,202-3,Naroda ⇆ Sarthak School (Sattadhar Cross Road)
+AMTS,22,4,22-1,Tragad Gam ⇆ Vadaj
+AMTS,22,4,22-2,Tragad Gam ⇆ Indiranagar Vibhag-2 (Pani ni Tanki)
+AMTS,22,4,22-3,Lal Darwaja ⇆ Tragad Gam
+AMTS,22,4,22-4,Indiranagar Vibhag-2 (Pani ni Tanki) ⇆ Lal Darwaja
+AMTS,22/1,2,22/1-1,Bareja Eye Hospital ⇆ Lal Darwaja
+AMTS,22/1,2,22/1-2,Lal Darwaja ⇆ Bidaj Gam
+AMTS,28,3,28-1,Lambha Gam ⇆ Meghaninagar
+AMTS,28,3,28-2,Meghaninagar ⇆ Sarangpur
+AMTS,28,3,28-3,P&T Quarters (Shahalam) ⇆ Meghaninagar
+AMTS,30,2,30-1,Karnavati Chowk-4 (New Narol) ⇆ Maninagar
+AMTS,30,2,30-2,Karnavati Chowk-4 (New Narol) ⇆ Isanpur
+AMTS,30/3,2,30/3-1,Dev Residency ⇆ Dani Limda Gam
+AMTS,30/3,2,30/3-2,Dev Residency ⇆ Paldi
+AMTS,300,3,300-1,Memco ⇆ Civil Hospital
+AMTS,300,3,300-2,Maninagar ⇆ Maninagar
+AMTS,300,3,300-3,Vadaj ⇆ Maninagar
+AMTS,31,3,31-1,Meghaninagar ⇆ Sarkhej Gam
+AMTS,31,3,31-2,Meghaninagar ⇆ Lal Darwaja
+AMTS,31,3,31-3,Sarkhej Gam ⇆ Lal Darwaja
+AMTS,31/4sh,2,31/4sh-1,Bakrol Gam ⇆ Lal Darwaja
+AMTS,31/4sh,2,31/4sh-2,Paldi ⇆ Bakrol Gam
+AMTS,31/5,4,31/5-1,Lal Darwaja ⇆ Vadnagar  Patiya
+AMTS,31/5,4,31/5-2,Hirapur (Sanand) MSME Park ⇆ Vadnagar  Patiya
+AMTS,31/5,4,31/5-3,Motipura Chokdi(Sanand) ⇆ Lal Darwaja
+AMTS,31/5,4,31/5-4,Lal Darwaja ⇆ Hirapur (Sanand) MSME Park
+AMTS,32,3,32-1,Nigam Society ⇆ Ambedkarnagar
+AMTS,32,3,32-2,Lal Darwaja ⇆ Ambedkarnagar
+AMTS,32,3,32-3,Nigam Society ⇆ Lal Darwaja
+AMTS,33,5,33-1,S.P.Ring Road (Odhav Gidc) ⇆ Vasna
+AMTS,33,5,33-2,Lal Darwaja ⇆ Vasna
+AMTS,33,5,33-3,Bapunagar ⇆ S.P.Ring Road (Odhav Gidc)
+AMTS,33,5,33-4,Bapunagar ⇆ Vasna
+AMTS,33,5,33-5,Lal Darwaja ⇆ S.P.Ring Road (Odhav Gidc)
+AMTS,33/1sh,3,33/1sh-1,Civil Hospital ⇆ Vaishali Township
+AMTS,33/1sh,3,33/1sh-2,Lal Darwaja ⇆ Vaishali Township
+AMTS,33/1sh,3,33/1sh-3,Paldi ⇆ Vaishali Township
+AMTS,34/4,2,34/4-1,Ambedkarnagar ⇆ Lal Darwaja
+AMTS,34/4,2,34/4-2,Lal Darwaja ⇆ Jivraj Park
+AMTS,34/5,5,34/5-1,Lal Darwaja ⇆ Meghaninagar
+AMTS,34/5,5,34/5-2,Lal Darwaja ⇆ Kalapinagar
+AMTS,34/5,5,34/5-3,Ambedkarnagar ⇆ Meghaninagar
+AMTS,34/5,5,34/5-4,Lal Darwaja ⇆ Ambedkarnagar
+AMTS,34/5,5,34/5-5,Kalapinagar ⇆ Ambedkarnagar
+AMTS,35,5,35-1,Dhedhal Cross Road (Bavla) ⇆ Lal Darwaja
+AMTS,35,5,35-2,Bavla ⇆ Lal Darwaja
+AMTS,35,5,35-3,Lal Darwaja ⇆ Rajoda Patiya
+AMTS,35,5,35-4,Lal Darwaja ⇆ Sarkhej-Bavla Circle (Ujala Hotel)
+AMTS,35,5,35-5,Sanathal Circle ⇆ Lal Darwaja
+AMTS,37sh,3,37sh-1,Bapunagar ⇆ Vasna
+AMTS,37sh,3,37sh-2,Bapunagar ⇆ Lal Darwaja
+AMTS,37sh,3,37sh-3,Vasna ⇆ Lal Darwaja
+AMTS,39/3,3,39/3-1,Ambedkarnagar ⇆ Bhakti Circle
+AMTS,39/3,3,39/3-2,Ambedkarnagar ⇆ Sarangpur
+AMTS,39/3,3,39/3-3,Sarangpur ⇆ Bhakti Circle
+AMTS,40/1,5,40/1-1,Vinobabhavenagar ⇆ Iskon Mandir
+AMTS,40/1,5,40/1-2,Maninagar ⇆ Iskon Mandir
+AMTS,40/1,5,40/1-3,Vatva Railway Station ⇆ Maninagar
+AMTS,40/1,5,40/1-4,Vinobabhavenagar ⇆ Maninagar
+AMTS,40/1,5,40/1-5,Amts Staff Quarters ⇆ Vasna
+AMTS,40/2,4,40/2-1,Bavla ⇆ Ranip Gam
+AMTS,40/2,4,40/2-2,Iskon Mandir ⇆ Nava Vadaj
+AMTS,40/2,4,40/2-3,Iskon Mandir ⇆ Ranip Gam
+AMTS,40/2,4,40/2-4,Nava Vadaj ⇆ Bavla
+AMTS,401,4,401-1,Chandkheda (Sarthi Bunglows) ⇆ Vasna
+AMTS,401,4,401-2,Vadaj ⇆ Vasna
+AMTS,401,4,401-3,Chandkheda (Sarthi Bunglows) ⇆ Paldi
+AMTS,401,4,401-4,Chandkheda (Sarthi Bunglows) ⇆ Vadaj
+AMTS,42,4,42-1,Nigam Society ⇆ Lal Darwaja
+AMTS,42,4,42-2,Shilaj Gam ⇆ Lal Darwaja
+AMTS,42,4,42-3,Nigam Society ⇆ Shilaj Gam
+AMTS,42,4,42-4,Sindhu Bhavan ⇆ Lal Darwaja
+AMTS,43,2,43-1,Vastrapur ⇆ Ambli Cross Road
+AMTS,43,2,43-2,Lal Darwaja ⇆ Ambli Cross Road
+AMTS,45,2,45-1,Lal Darwaja ⇆ Shela Gam
+AMTS,45,2,45-2,Lal Darwaja ⇆ Anandnagar (Madhur Hall)
+AMTS,45/1,2,45/1-1,Lal Darwaja ⇆ Shela Gam
+AMTS,45/1,2,45/1-2,Lal Darwaja ⇆ Anandnagar (Madhur Hall)
+AMTS,49,5,49-1,Odhav Panjarapol ⇆ Ghuma Gam
+AMTS,49,5,49-2,Vakil Bridge ⇆ Odhav Panjarapol
+AMTS,49,5,49-3,Sarangpur ⇆ Odhav Panjarapol
+AMTS,49,5,49-4,Vakil Bridge ⇆ Sarangpur
+AMTS,49,5,49-5,Sarangpur ⇆ Ghuma Gam
+AMTS,49/2,3,49/2-1,L.D.Engineering College BRT ⇆ Nirant Chokdi
+AMTS,49/2,3,49/2-2,L.D.Engineering College BRT ⇆ Sarangpur
+AMTS,49/2,3,49/2-3,Sarangpur ⇆ Nirant Chokdi
+AMTS,49sh,3,49sh-1,Sarangpur ⇆ Krishna Shelbi Hospital (Ghuma)
+AMTS,49sh,3,49sh-2,Sarangpur ⇆ Iskcon mandir BRT
+AMTS,49sh,3,49sh-3,Shivranjni Society ⇆ Krishna Shelbi Hospital (Ghuma)
+AMTS,50,5,50-1,Naroda ⇆ Ghuma Gam
+AMTS,50,5,50-2,Income Tax Office ⇆ Meghaninagar
+AMTS,50,5,50-3,Meghaninagar ⇆ Ghuma Gam
+AMTS,50,5,50-4,Ghuma Gam ⇆ Income Tax Office
+AMTS,50,5,50-5,Naroda ⇆ Iskcon mandir BRT
+AMTS,501,2,501-1,Amba Township Sector-5 (Trimandir) ⇆ Sanathal Cross Road
+AMTS,501,2,501-2,Prabhahanuman Mandir(Trimandir) ⇆ Sarkhej-Bavla Circle (Ujala Hotel)
+AMTS,503,5,503-1,Kalol Institute Technology College ⇆ Lal Darwaja
+AMTS,503,5,503-2,Kalol Institute Technology College ⇆ Vadaj
+AMTS,503,5,503-3,Vadaj ⇆ Chhatral Chowkdi
+AMTS,503,5,503-4,Acher Depo ⇆ S.P.Ring Road (Zundal)
+AMTS,503,5,503-5,Acher Depo ⇆ Prabhahanuman Mandir(Trimandir)
+AMTS,51/1,2,51/1-1,Medha Gam ⇆ Lal Darwaja
+AMTS,51/1,2,51/1-2,Medha Gam ⇆ Sanand Cross Road
+AMTS,51Ri,2,51Ri-1,Rancharda Gam ⇆ Lal Darwaja
+AMTS,51Ri,2,51Ri-2,Lal Darwaja ⇆ Shilaj Gam
+AMTS,51T,3,51T-1,Lal Darwaja ⇆ Thol Gam (Saradar Chowk)
+AMTS,51T,3,51T-2,Thaltej Gam ⇆ Thaltej Metro Station
+AMTS,51T,3,51T-3,Thaltej Metro Station ⇆ Lal Darwaja
+AMTS,51sh,3,51sh-1,Lal Darwaja ⇆ Rancharda Gam
+AMTS,51sh,3,51sh-2,Thaltej Metro Station ⇆ Lal Darwaja
+AMTS,51sh,3,51sh-3,Shilaj Gam ⇆ Lal Darwaja
+AMTS,52/2,2,52/2-1,Sattadhar Society ⇆ Maninagar
+AMTS,52/2,2,52/2-2,Gujarat University ⇆ Maninagar
+AMTS,56,3,56-1,Sitarambapa Chowk (Gopal Chowk) ⇆ Antariksh Colony (Joitaramno Kuvo)
+AMTS,56,3,56-2,Antariksh Colony (Joitaramno Kuvo) ⇆ Lal Darwaja
+AMTS,56,3,56-3,Gujarat University ⇆ Sitarambapa Chowk (Gopal Chowk)
+AMTS,56/1,3,56/1-1,Sardar Party Plot (S.P.Ring Road) ⇆ Kalupur Terminus
+AMTS,56/1,3,56/1-2,Mahavirnagar ⇆ Sardar Party Plot (S.P.Ring Road)
+AMTS,56/1,3,56/1-3,Gujarat University ⇆ Sardar Party Plot (S.P.Ring Road)
+AMTS,58,3,58-1,Sarangpur ⇆ Kush Society (New Naroda)
+AMTS,58,3,58-2,Sarangpur ⇆ Govardhan party plot
+AMTS,58,3,58-3,Govardhan party plot ⇆ Kush Society (New Naroda)
+AMTS,63,2,63-1,Ramdev Masala ⇆ Lal Darwaja
+AMTS,63,2,63-2,Lal Darwaja ⇆ Usmanpura
+AMTS,63/1,2,63/1-1,Lilapur Gam ⇆ Lal Darwaja
+AMTS,63/1,2,63/1-2,Vadaj ⇆ Lilapur Gam
+AMTS,64,2,64-1,Ramdev Masala ⇆ Lal Darwaja
+AMTS,64,2,64-2,Ramdev Masala ⇆ Usmanpura
+AMTS,64/2,2,64/2-1,Krushna Yaan ⇆ Lal Darwaja
+AMTS,64/2,2,64/2-2,Krushna Yaan ⇆ Vadaj
+AMTS,66,2,66-1,Shilaj Gam ⇆ Asarva Railway Station
+AMTS,66,2,66-2,Shilaj Gam ⇆ Income Tax Office
+AMTS,66/1,2,66/1-1,Shilaj Gam ⇆ Asarva Railway Station
+AMTS,66/1,2,66/1-2,Shilaj Gam ⇆ Usmanpura
+AMTS,66/3,4,66/3-1,Arvind Polycoat (Khatraj) ⇆ Naroda
+AMTS,66/3,4,66/3-2,Sarangpur ⇆ Arvind Polycoat (Khatraj)
+AMTS,66/3,4,66/3-3,Arvind Polycoat (Khatraj) ⇆ Memco
+AMTS,66/3,4,66/3-4,S.P.Ring Road (Paghadi Sheth Farm) ⇆ Naroda
+AMTS,66/3sh,3,66/3sh-1,Moti Bhoyan Chokdi ⇆ Naroda
+AMTS,66/3sh,3,66/3sh-2,Kalupur ⇆ Naroda
+AMTS,66/3sh,3,66/3sh-3,Moti Bhoyan Chokdi ⇆ Arvind Polycoat (Khatraj)
+AMTS,69,4,69-1,Oganaj Circle (S.P.Ring Road) ⇆ S.P.Ring Road (Odhav Gidc)
+AMTS,69,4,69-2,Bhadaj Circle (S.P.Ring Road) ⇆ Kalupur Terminus
+AMTS,69,4,69-3,Oganaj Circle (S.P.Ring Road) ⇆ Kalupur
+AMTS,69,4,69-4,Kalupur ⇆ Bhadaj Circle (S.P.Ring Road)
+AMTS,70,8,70-1,Bhakti Circle ⇆ Vagheshwari Soc(Chandlodia Rly Station)
+AMTS,70,8,70-2,Bhakti Circle ⇆ Vadaj
+AMTS,70,8,70-3,Vagheshwari Soc(Chandlodia Rly Station) ⇆ Vadaj
+AMTS,70,8,70-4,Civil Hospital ⇆ Vagheshwari Soc(Chandlodia Rly Station)
+AMTS,70,8,70-5,Civil Hospital ⇆ Bhakti Circle
+AMTS,70,8,70-6,Vagheshwari Soc(Chandlodia Rly Station) ⇆ Naroda
+AMTS,70,8,70-7,Naroda ⇆ Bhakti Circle
+AMTS,70,8,70-8,Bhakti Circle ⇆ Memco
+AMTS,71/1,2,71/1-1,Vamaj Gam ⇆ Lal Darwaja
+AMTS,71/1,2,71/1-2,Vadaj ⇆ Vamaj Gam
+AMTS,71/1sh,2,71/1sh-1,Gandhinagar University ⇆ Lal Darwaja
+AMTS,71/1sh,2,71/1sh-2,Gandhinagar University ⇆ Vadaj
+AMTS,72,8,72-1,Krushna Yaan ⇆ Nigam Society
+AMTS,72,8,72-2,Krushna Yaan ⇆ Vadaj
+AMTS,72,8,72-3,Lal Darwaja ⇆ Nigam Society
+AMTS,72,8,72-4,Nigam Society ⇆ Vadaj
+AMTS,72,8,72-5,Lal Darwaja ⇆ Maninagar
+AMTS,72,8,72-6,Maninagar ⇆ Nigam Society
+AMTS,72,8,72-7,Maninagar ⇆ Krushna Yaan
+AMTS,72,8,72-8,Krushna Yaan ⇆ Lal Darwaja
+AMTS,74,3,74-1,Vatva Railway Station ⇆ Andh Kalyan Kendra
+AMTS,74,3,74-2,Lal Darwaja ⇆ Vatva Railway Station
+AMTS,74,3,74-3,Lal Darwaja ⇆ Andh Kalyan Kendra
+AMTS,74/1,2,74/1-1,Kali Gam ⇆ Lal Darwaja
+AMTS,74/1,2,74/1-2,Kali Gam ⇆ Vadaj
+AMTS,75,3,75-1,Chandkheda (Sarthi Bunglows) ⇆ Maninagar
+AMTS,75,3,75-2,Chandkheda (Sarthi Bunglows) ⇆ Vadaj
+AMTS,75,3,75-3,Lal Darwaja ⇆ Maninagar
+AMTS,76,2,76-1,Vaishnodevi Circle(Zydus Life) ⇆ Sarangpur
+AMTS,76,2,76-2,Vadaj ⇆ Vaishnodevi Circle(Zydus Life)
+AMTS,77,3,77-1,Vatva Railway Station ⇆ Nava Vadaj
+AMTS,77,3,77-2,Kalupur ⇆ Vatva Railway Station
+AMTS,77,3,77-3,Nava Vadaj ⇆ Kalupur
+AMTS,79,8,79-1,Krushna Yaan ⇆ Badrinarayan Society
+AMTS,79,8,79-2,Badrinarayan Society ⇆ Chenpur Gam
+AMTS,79,8,79-3,Badrinarayan Society ⇆ Vadaj
+AMTS,79,8,79-4,Chenpur Gam ⇆ Kalupur
+AMTS,79,8,79-5,Chenpur Gam ⇆ Vadaj
+AMTS,79,8,79-6,Krushna Yaan ⇆ Kalupur
+AMTS,79,8,79-7,Vadaj ⇆ Krushna Yaan
+AMTS,79,8,79-8,Kalupur ⇆ Badrinarayan Society
+AMTS,800,2,800-1,Paldi ⇆ Mansi Complex
+AMTS,800,2,800-2,Nava Vadaj ⇆ Nava Vadaj
+AMTS,82,2,82-1,Gayatri Vidyalay ⇆ Lal Darwaja
+AMTS,82,2,82-2,Gayatri Vidyalay ⇆ Vadaj
+AMTS,84,2,84-1,Lal Darwaja ⇆ Jawahar Chowk (Sabarmati)
+AMTS,84,2,84-2,Lal Darwaja ⇆ Chandkheda (Sarthi Bunglows)
+AMTS,84/1,2,84/1-1,Vishwakarma College Metro (S.M.S. Hospital) ⇆ Lal Darwaja
+AMTS,84/1,2,84/1-2,Rajivnagar (Chandkheda) ⇆ Lal Darwaja
+AMTS,85/1,2,85/1-1,Shree Ram Chowk (New Tragad) ⇆ Lal Darwaja
+AMTS,85/1,2,85/1-2,Shree Ram Chowk (New Tragad) ⇆ Chandkheda Gam
+AMTS,85sh,2,85sh-1,Tragad Gam ⇆ Lal Darwaja
+AMTS,85sh,2,85sh-2,Chandkheda (Sarthi Bunglows) ⇆ Lal Darwaja
+AMTS,87,2,87-1,Amba Township Sector-5 (Trimandir) ⇆ Sarangpur
+AMTS,87,2,87-2,Amba Township Sector-5 (Trimandir) ⇆ Acher Depo
+AMTS,89/1,3,89/1-1,Amba Township Sector-5 (Trimandir) ⇆ Chandkheda Gam
+AMTS,89/1,3,89/1-2,Kalupur ⇆ Amba Township Sector-5 (Trimandir)
+AMTS,89/1,3,89/1-3,Manmohan Park ⇆ Amba Township Sector-5 (Trimandir)
+AMTS,89/1sh,2,89/1sh-1,Amba Township Sector-5 (Trimandir) ⇆ Asarva Railway Station
+AMTS,89/1sh,2,89/1sh-2,Chandkheda Gam ⇆ Asarva Railway Station
+AMTS,89/2,5,89/2-1,Jawahar Chowk (Sabarmati) ⇆ Tragad Gam
+AMTS,89/2,5,89/2-2,Kalupur ⇆ Ramol Gam Talav
+AMTS,89/2,5,89/2-3,Kalupur ⇆ Tragad Gam
+AMTS,89/2,5,89/2-4,Tragad Gam ⇆ RTO Circle
+AMTS,89/2,5,89/2-5,Tragad Gam ⇆ Ramol Gam Talav
+AMTS,89/3,5,89/3-1,Tragad Gam ⇆ Amraiwadi
+AMTS,89/3,5,89/3-2,Amraiwadi ⇆ Kalupur Metro Station
+AMTS,89/3,5,89/3-3,Chandkheda (Sarthi Bunglows) ⇆ Tragad Gam
+AMTS,89/3,5,89/3-4,Amraiwadi ⇆ Chandkheda (Sarthi Bunglows)
+AMTS,89/3,5,89/3-5,Kalupur ⇆ Tragad Gam
+AMTS,89/3sh,2,89/3sh-1,Sarangpur ⇆ Tragad Gam
+AMTS,89/3sh,2,89/3sh-2,Sarangpur ⇆ Chandkheda (Sarthi Bunglows)
+AMTS,90sh,5,90sh-1,Bhakti Circle ⇆ Tragad Gam
+AMTS,90sh,5,90sh-2,Bhakti Circle ⇆ Krushnanagar
+AMTS,90sh,5,90sh-3,Chandkheda Gam ⇆ Tragad Gam
+AMTS,90sh,5,90sh-4,Krushnanagar ⇆ Tragad Gam
+AMTS,90sh,5,90sh-5,Tragad Gam ⇆ Abu-Koba Cross Road
+AMTS,999,3,999-1,Vastral Metro Station ⇆ Ognaj Toll Plaza
+AMTS,999,3,999-2,Zundal Circle ⇆ Ognaj Toll Plaza
+AMTS,999,3,999-3,Vastral Metro Station ⇆ Zundal Circle
+AMTS,ML1,3,ML1-1,Narendra Modi Stadium ⇆ Ghuma Gam
+AMTS,ML1,3,ML1-2,Narendra Modi Stadium ⇆ Thaltej Metro Station
+AMTS,ML1,3,ML1-3,Thaltej Metro Station ⇆ Ghuma Gam
+AMTS,RFEx1A,2,RFEx1A-1,Vasna ⇆ Vasna
+AMTS,RFEx1A,2,RFEx1A-2,Vasna ⇆ Vallabhsadan Cross road

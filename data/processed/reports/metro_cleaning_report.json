@@ -1,0 +1,92 @@
+{
+  "transformation_script": "scripts/data/clean_metro.py",
+  "transformation_version": "1.0.0",
+  "source_rows": 57,
+  "processed_line_station_rows": 57,
+  "unique_operational_stations": 54,
+  "junction_stations": [
+    {
+      "gmrc_station_id": 11,
+      "station_name": "Old High Court",
+      "lines_served": [
+        "LINE-1",
+        "LINE-2"
+      ]
+    },
+    {
+      "gmrc_station_id": 33,
+      "station_name": "Koteshwar Road",
+      "lines_served": [
+        "LINE-2",
+        "LINE-3"
+      ]
+    },
+    {
+      "gmrc_station_id": 40,
+      "station_name": "GNLU",
+      "lines_served": [
+        "LINE-3",
+        "LINE-4"
+      ]
+    }
+  ],
+  "line_counts": {
+    "LINE-1": 18,
+    "LINE-2": 16,
+    "LINE-3": 20,
+    "LINE-4": 3
+  },
+  "timetable_effective_from": "2026-05-18",
+  "excluded_wip_stations_count": 8,
+  "discrepancies_requires_review": [
+    {
+      "line_code": "LINE-1",
+      "corridor_summary_label": "Vastral Gam - Thaltej Gam (EW Corridor)",
+      "route_and_fares_km": 20.3,
+      "timetable_summary_graphic_km": 21.1,
+      "km_diff": -0.8,
+      "route_and_fares_min": 44,
+      "timetable_summary_graphic_min": 45,
+      "min_diff": -1,
+      "resolution": "REQUIRES_REVIEW \u2014 both official GMRC values preserved verbatim; never averaged"
+    },
+    {
+      "line_code": "LINE-2",
+      "corridor_summary_label": "APMC - Koteshwar Road (NS Corridor)",
+      "route_and_fares_km": 17.59,
+      "timetable_summary_graphic_km": 20.2,
+      "km_diff": -2.61,
+      "route_and_fares_min": 36,
+      "timetable_summary_graphic_min": 35,
+      "min_diff": 1,
+      "resolution": "REQUIRES_REVIEW \u2014 both official GMRC values preserved verbatim; never averaged"
+    },
+    {
+      "line_code": "LINE-3",
+      "corridor_summary_label": "Koteshwar Road - Mahatma Mandir (Corridor-1)",
+      "route_and_fares_km": 21.8,
+      "timetable_summary_graphic_km": 20.87,
+      "km_diff": 0.93,
+      "route_and_fares_min": 43,
+      "timetable_summary_graphic_min": 43,
+      "min_diff": 0,
+      "resolution": "REQUIRES_REVIEW \u2014 both official GMRC values preserved verbatim; never averaged"
+    },
+    {
+      "line_code": "LINE-4",
+      "corridor_summary_label": "GNLU - GIFT City (Corridor-2)",
+      "route_and_fares_km": 4.54,
+      "timetable_summary_graphic_km": 5.8,
+      "km_diff": -1.26,
+      "route_and_fares_min": 7,
+      "timetable_summary_graphic_min": 6,
+      "min_diff": 1,
+      "resolution": "REQUIRES_REVIEW \u2014 both official GMRC values preserved verbatim; never averaged"
+    }
+  ],
+  "limitations": [
+    "Route-and-fares cumulative travel minutes and timetable summary graphics are NOT complete intermediate-station departure timetables.",
+    "No synthetic intermediate departure timestamps were generated.",
+    "GMRC publishes no station WGS84 coordinates; spatial coordinates come separately from OSM (clean_osm.py)."
+  ]
+}

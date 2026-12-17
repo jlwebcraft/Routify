@@ -1,0 +1,56 @@
+{
+  "transformation_script": "scripts/data/clean_osm.py",
+  "transformation_version": "1.0.0",
+  "odbl_attribution": "Map data (c) OpenStreetMap contributors, ODbL v1.0",
+  "transit": {
+    "raw_elements": 445,
+    "unique_elements": 445,
+    "duplicate_elements_skipped": 0,
+    "missing_coords_skipped": 0,
+    "outside_study_area": 0,
+    "unique_elements_by_primary_role": {
+      "RAILWAY_STATION": 37,
+      "STOP_POSITION": 144,
+      "BUS_STOP": 168,
+      "OTHER_TRANSIT": 5,
+      "METRO_STATION": 53,
+      "METRO_ENTRANCE": 10,
+      "TRANSIT_PLATFORM": 28
+    },
+    "overlapping_tag_counts_non_additive": {
+      "public_transport=station": 94,
+      "railway=station": 90,
+      "public_transport=stop_position": 144,
+      "highway=bus_stop": 168,
+      "public_transport=platform": 144,
+      "railway=stop": 123,
+      "station=subway": 53,
+      "railway=subway_entrance": 10,
+      "railway=platform": 24
+    },
+    "spatial_duplicate_pairs_lt_25m": 115,
+    "matching_confidence_counts": {
+      "POSSIBLE_MATCH_REQUIRES_REVIEW": 92,
+      "STRONG_NAME_AND_GEO_MATCH": 108,
+      "UNMATCHED": 49
+    }
+  },
+  "walking_network": {
+    "raw_ways": 2570,
+    "invalid_ways_skipped": 0,
+    "highway_way_counts": {
+      "pedestrian": 23,
+      "footway": 1389,
+      "living_street": 875,
+      "path": 156,
+      "steps": 127
+    },
+    "duplicate_consecutive_nodes_removed": 0,
+    "zero_length_segments_skipped": 0,
+    "unique_nodes": 14526,
+    "directed_undirected_edges": 14142,
+    "connected_components": 1049,
+    "largest_component_nodes": 708,
+    "scope_restriction": "Strictly for journey walking-distance calculations; excludes arterial streets; zero infrastructure-condition or accessibility attributes."
+  }
+}

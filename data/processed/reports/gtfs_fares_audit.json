@@ -1,0 +1,25 @@
+{
+  "applicable_agency": "AJL (BRTS) ONLY \u2014 NOT applicable to AMTS or Metro",
+  "amts_fares_status": "UNAVAILABLE",
+  "fare_products_count": 22,
+  "rider_categories_count": 2,
+  "areas_count": 191,
+  "stop_areas_count": 191,
+  "fare_leg_rules_raw": 108870,
+  "fare_leg_rules_dedup": 108870,
+  "duplicate_leg_rules": 0,
+  "broken_leg_refs": 0,
+  "ajl_trip_stops_total": 193,
+  "ajl_stops_missing_area_mapping_count": 2,
+  "ajl_stops_missing_area_mapping": [
+    {
+      "stop_id": "AMC_315",
+      "stop_name": "Soni ni Chali B"
+    },
+    {
+      "stop_id": "AMC_388",
+      "stop_name": "Airport Circle"
+    }
+  ],
+  "licensing_note": "croyla/amd-gtfs MIT license covers software only; underlying municipal data redistribution license remains UNRESOLVED."
+}

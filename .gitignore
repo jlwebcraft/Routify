@@ -94,6 +94,9 @@ data/external/**/*.json
 data/external/**/*.geojson
 data/raw/osm/*.json
 data/raw/osm/*.geojson
+data/processed/gtfs/*.csv
+data/processed/osm/osm_walking_edges.csv
+data/processed/osm/osm_walking_nodes.csv
 data/exports/*
 !data/exports/.gitkeep
 *.parquet

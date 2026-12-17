@@ -1,0 +1,7 @@
+{
+  "service_rows": 1,
+  "calendar_dates_present": false,
+  "weekday_weekend_split_verified": false,
+  "holiday_exceptions_present": false,
+  "limitation": "Source GTFS provides a single 7-day uniform calendar row (20260930-20270329). Weekday, weekend, and holiday schedules are NOT independently verified."
+}

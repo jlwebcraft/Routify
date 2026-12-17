@@ -101,33 +101,33 @@ All `P01-T01` through `P01-T09` verified `[x]` with genuine evidence, `PHASE1_AU
 
 ## Phase 2 — Data Cleaning and Preparation
 
-- **Objective:** Transform raw and external transit data into validated, normalized CSVs in `data/processed/`, enforce strict schema, revision, and coordinate rules from `DATA_DICTIONARY.md`, and generate reproducible synthetic demonstration datasets in `data/synthetic/`.
+- **Objective:** Build a deterministic, Python-only cleaning and validation pipeline over immutable Phase 1 raw datasets (`data/raw/`), generating normalized processed datasets and manifests in `data/processed/` while preserving exact provenance, limitations, and verification records. *(Note: Synthetic commuter log generation under `P02-T06` is intentionally deferred so no `data/synthetic/` records are generated during the Phase 2 cleaning milestone; `src/routify/` application modules remain deferred until Phase 4.)*
 - **Prerequisites:** Phase 1 complete.
 
 ### Processing Instructions
-Preserve `data/raw/` immutably. Reject invalid coordinates outside Ahmedabad–Gandhinagar bounds (`22.85–23.35 N, 72.35–72.80 E`) to a quarantine log. Enforce contiguous `stop_sequence` (`1..N`), non-decreasing cumulative distances, explicit `is_estimated` flags for fallback headways/speeds, `effective_from`/`effective_to` tariff & timetable validity, and `data_origin = 'synthetic'` for all generated demonstration logs (with non-demographic `preference_preset` tags only).
+Preserve `data/raw/` immutably and verify all 13 Phase 1 SHA-256 checksums before cleaning. Isolate `AMTS` and `AJL` (excluding `GTSL` to a separate exclusion inventory), handle extended GTFS service-day times (`>= 24:00:00`) without 24-hour wrapping, quarantine orphaned `shapes.txt` records safely, separate BRTS GTFS Fares v2 rules, preserve official Metro baseline discrepancies without averaging or inventing departures, use OSM walking geometry strictly for walking distances, and validate all 15 transfer hubs with transparent `measurement_type` and `REQUIRES_REVIEW` flags.
 
 ### Tasks
-- [ ] `P02-T01`: Implement `src/routify/pipeline/clean_stops.py` to normalize AMTS, BRTS, and Metro stop IDs, names, mode codes, interchange flags, and `source_record_id` links.
-- [ ] `P02-T02`: Implement coordinate bounds validation and same-mode spatial near-duplicate detection (`< 30 m`) with quarantine logging to `data/exports/quarantine_stops.csv`.
-- [ ] `P02-T03`: Implement `src/routify/pipeline/clean_routes.py` to filter out obsolete `GTSL` routes if outside scope and build canonical `source_records.csv`, `transport_operators.csv`, `transport_modes.csv`, `transport_routes.csv` (supporting `corridor_name`, `operational_section`, `effective_from`, `effective_to`), and contiguous `route_stops.csv`.
-- [ ] `P02-T04`: Implement `src/routify/pipeline/clean_schedules_fares.py` to produce `timetables.csv` (supporting `day_type`/`period_type` variations, `effective_from`/`effective_to`, and explicit `is_estimated` flags) and `fare_rules.csv` (supporting BRTS `ZONE_PAIR`, AMTS distance/stage slabs, Metro `STATION_COUNT` slabs, and tariff revisions).
-- [ ] `P02-T05`: Implement `src/routify/pipeline/build_transfers.py` to compute multimodal `nearby_transfers.csv` within configurable walk radii (`<= 800 m`) using OSM walking-network distances or Haversine with `1.25` circuity factor (walking distance only).
-- [ ] `P02-T06`: Implement `src/routify/pipeline/generate_synthetic.py` using a fixed RNG seed (`42`) to generate `synthetic_journey_history.csv` and `scenario_presets.csv` in `data/synthetic/` strictly tagged `data_origin='synthetic'` and non-demographic `preference_preset` (`BALANCED`, `LOW_COST`, `FASTEST`, `MIN_TRANSFER`).
-- [ ] `P02-T07`: Implement automated dataset validation script (`tests/test_data_validation.py`) verifying every rule in `DATA_DICTIONARY.md` and generating `data/processed/metadata.json`.
+- [x] `P02-T01`: Implement `scripts/data/validate_raw.py` to verify existence, byte size, SHA-256 checksums against `data/MANIFEST.json`, and provenance links in `data/source_records.csv` without mutating `data/raw/`.
+- [x] `P02-T02`: Implement `scripts/data/clean_gtfs.py` (using `gtfs_compat.zip` baseline + `gtfs.zip` cross-check) for `AMTS`/`AJL` isolation, `GTSL` exclusion inventory, widened Ahmedabad–Gandhinagar stop screening (`22.80–23.36 N, 72.24–72.88 E`), extended GTFS time parsing (`parse_gtfs_time_seconds`), sequence/order checks, calendar limitation tagging, orphaned shape deduplication/quarantine, and BRTS GTFS Fares v2 auditing.
+- [x] `P02-T03`: Implement `scripts/data/clean_metro.py` to validate the 57-row / 54-station operational Metro baseline, junction reuse, cumulative distance/time monotonicity, effective-date (`2026-05-18`) preservation, WIP exclusion, and source summary-vs-`get_fare` discrepancy logging (`REQUIRES_REVIEW`).
+- [x] `P02-T04`: Implement `scripts/data/clean_osm.py` to deduplicate unique `(osm_type, osm_id)` transit elements, separate primary roles from overlapping tags, flag `< 25 m` spatial duplicate pairs, build GTFS/Metro matching confidence tiers without inventing IDs, and normalize the OSM walking graph (nodes, edges, components) strictly for walking-distance calculation.
+- [x] `P02-T05`: Implement `scripts/data/validate_interchanges.py` to validate all 15 candidate transfer hubs against GTFS stops, OSM features, recalculated Haversine distances, and OSM walking graph paths, preserving `HAVERSINE_FALLBACK_ESTIMATE` vs `OSM_NETWORK_DERIVED` and flagging snap-dominated ratio anomalies (`REQUIRES_REVIEW`).
+- [ ] `P02-T06`: Generate reproducible synthetic commuter journey logs (`data/synthetic/synthetic_journey_history.csv`, `scenario_presets.csv`) strictly tagged `data_origin = 'synthetic'` and non-demographic `preference_preset` (`BALANCED`, `LOW_COST`, `FASTEST`, `MIN_TRANSFER`). *(Intentionally deferred per Phase 2 no-synthetic boundary — keep unchecked `[ ]` until an explicitly authorized synthetic data milestone.)*
+- [x] `P02-T07`: Implement `scripts/data/build_processed_manifest.py`, `scripts/data/run_phase2.py`, Phase 2 `unittest` suite (`tests/test_*.py`), and six Phase 2 markdown cleaning/audit reports (`docs/data/PHASE2_*.md`) verifying determinism and zero raw mutation.
 
 ### Expected Files & Deliverables
-- `src/routify/pipeline/*.py`
-- `data/processed/*.csv` + `data/processed/metadata.json`
-- `data/synthetic/*.csv`
-- `tests/test_data_validation.py`
+- `scripts/data/*.py` (`validate_raw.py`, `clean_gtfs.py`, `clean_metro.py`, `clean_osm.py`, `validate_interchanges.py`, `build_processed_manifest.py`, `run_phase2.py`)
+- `data/processed/{gtfs,metro,osm,interchange,reports}/` + `data/processed/PROCESSED_MANIFEST.json`
+- `tests/test_{raw_integrity,gtfs_cleaning,metro_cleaning,osm_cleaning,interchanges,phase2_pipeline}.py`
+- `docs/data/PHASE2_{CLEANING_METHODOLOGY,GTFS_CLEANING_REPORT,METRO_CLEANING_REPORT,OSM_CLEANING_REPORT,INTERCHANGE_REPORT,AUDIT_LOG}.md`
 
 ### Verification Criteria
-- `python -m unittest tests/test_data_validation.py` passes 100% of schema, FK, coordinate, sequence, revision-date, and provenance-isolation assertions.
-- Zero `NaN` or out-of-bounds coordinates in `data/processed/transport_stops.csv`.
+- `python -m unittest discover -s tests -p "test_*.py" -v` passes 100% of raw integrity, GTFS, Metro, OSM, interchange, and pipeline determinism/scope assertions.
+- Consecutive runs of `python scripts/data/run_phase2.py` produce byte-identical SHA-256 checksums across all processed outputs while leaving all 13 `data/MANIFEST.json` raw files untouched.
 
 ### Completion Conditions
-All `P02-T01` through `P02-T07` verified and passing automated data validation tests.
+Cleaning tasks `P02-T01` through `P02-T05` and `P02-T07` verified and passing automated `unittest` validation (`P02-T06` synthetic dataset generation explicitly deferred and documented as `[ ]` unchecked).
 
 ---
 

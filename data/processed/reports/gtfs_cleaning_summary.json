@@ -1,0 +1,72 @@
+{
+  "transformation_script": "scripts/data/clean_gtfs.py",
+  "transformation_version": "1.0.0",
+  "raw_compat_counts": {
+    "agencies": 3,
+    "routes": 639,
+    "stops": 3203,
+    "trips": 14323,
+    "stop_times": 646471,
+    "shapes": 270043,
+    "fare_leg_rules": 108870
+  },
+  "orig_gtfs_counts": {
+    "routes": 978,
+    "stops": 3235,
+    "omitted_in_compat": 32
+  },
+  "processed_primary_counts": {
+    "agencies": 2,
+    "routes": 623,
+    "routes_by_agency": {
+      "AMTS": 474,
+      "AJL": 149
+    },
+    "stops": 3129,
+    "trips": 14107,
+    "stop_times": 642341,
+    "quarantined_shapes": 242332,
+    "shapes_duplicates_removed": 27711
+  },
+  "excluded_gtsl": {
+    "agencies": 1,
+    "routes": 16,
+    "stops": 74,
+    "trips": 216,
+    "stop_times": 4130
+  },
+  "data_quality": {
+    "duplicate_route_ids": 0,
+    "route_short_name_collision_rows": 383,
+    "duplicate_stop_ids": 0,
+    "stop_geo_classification": {
+      "CORE_AHMEDABAD": 2506,
+      "AHMEDABAD_PERI_URBAN": 623
+    },
+    "stop_review_rows": 146,
+    "near_duplicate_coord_pairs_lt_5m": 7,
+    "duplicate_trip_ids": 0,
+    "broken_trip_refs": 0,
+    "broken_stop_time_refs": 0,
+    "time_classifications": {
+      "VALID_STANDARD": 640382,
+      "SUSPICIOUS_INTERPRETABLE": 1242,
+      "VALID_EXTENDED_SERVICE_DAY": 52,
+      "INVALID_UNPARSEABLE": 665
+    },
+    "sequence_violations": 0,
+    "time_order_violations": 0,
+    "implausible_long_trips": 44,
+    "repeated_stop_trips_info": 1268,
+    "ajl_stops_missing_area_mapping": [
+      {
+        "stop_id": "AMC_315",
+        "stop_name": "Soni ni Chali B"
+      },
+      {
+        "stop_id": "AMC_388",
+        "stop_name": "Airport Circle"
+      }
+    ]
+  }
+}
