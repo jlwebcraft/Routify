@@ -9,7 +9,7 @@ import re
 from collections import Counter, defaultdict, deque
 from pathlib import Path
 
-TRANSFORMATION_VERSION = "1.1.0"
+TRANSFORMATION_VERSION = "1.1.1"
 STUDY_LAT_MIN, STUDY_LAT_MAX = 22.80, 23.36
 STUDY_LON_MIN, STUDY_LON_MAX = 72.24, 72.88
 METRO_GEO_THRESHOLD_M = 250.0
@@ -177,11 +177,12 @@ def match_metro_candidates(
         else:
             d = haversine_m(la, lo, coords[0], coords[1])
             dist_str = f"{d:.1f}"
+            within_geo = d <= geo_threshold_m
             if dup_osm_hits > 1:
                 conf = "POSSIBLE_MATCH_REQUIRES_REVIEW"
-                geo_ver = "true"
+                geo_ver = "true" if within_geo else "false"
                 rule_out = f"{rule}_DUPLICATE_OSM_CANDIDATES"
-            elif d <= geo_threshold_m:
+            elif within_geo:
                 conf = "STRONG_NAME_AND_GEO_MATCH"
                 geo_ver = "true"
                 rule_out = f"{rule}_AND_GEO"
@@ -255,21 +256,27 @@ def match_gtfs_bus_candidates(
             continue
 
         d, g, same_name = nearby[0]
+        within_geo_threshold = d <= strong_geo_threshold_m
         # Ambiguous if multiple distinct GTFS stops within threshold share name & near-equal proximity (<15m diff)
         name_hits_close = [item for item in nearby if item[2] and item[0] <= strong_geo_threshold_m]
         distinct_name_hits = len({item[1]["stop_id"] for item in name_hits_close})
+        is_ambiguous = distinct_name_hits > 1 and (name_hits_close[1][0] - d) < 15.0
 
-        if d <= strong_geo_threshold_m and same_name:
-            if distinct_name_hits > 1 and (name_hits_close[1][0] - d) < 15.0:
-                conf = "POSSIBLE_MATCH_REQUIRES_REVIEW"
-                rule = "GEO_AND_NAME_AMBIGUOUS_MULTI_STOP"
-            else:
-                conf = "STRONG_NAME_AND_GEO_MATCH"
-                rule = "GTFS_GEO_AND_NAME"
+        if same_name and within_geo_threshold and not is_ambiguous:
+            conf = "STRONG_NAME_AND_GEO_MATCH"
+            rule = "GTFS_GEO_AND_NAME"
             geo_ver = "true"
-        elif d <= strong_geo_threshold_m or same_name:
+        elif same_name and within_geo_threshold and is_ambiguous:
             conf = "POSSIBLE_MATCH_REQUIRES_REVIEW"
-            rule = "GTFS_GEO_ONLY_OR_NAME_ONLY_REVIEW"
+            rule = "GEO_AND_NAME_AMBIGUOUS_MULTI_STOP"
+            geo_ver = "true"
+        elif same_name and not within_geo_threshold:
+            conf = "POSSIBLE_MATCH_REQUIRES_REVIEW"
+            rule = "GTFS_NAME_MATCH_DIST_EXCEEDS_THRESHOLD"
+            geo_ver = "false"
+        elif within_geo_threshold and not same_name:
+            conf = "POSSIBLE_MATCH_REQUIRES_REVIEW"
+            rule = "GTFS_GEO_ONLY_REVIEW"
             geo_ver = "true"
         else:
             conf = "UNMATCHED"
@@ -556,12 +563,18 @@ def clean_osm(root: Path) -> dict:
                 "identity_verification_status": dict(Counter(f["identity_verification_status"] for f in features)),
                 "note": "OSM Overpass extraction confirms community map presence and bounding-box geometry only; not independent physical station verification.",
             },
+            "total_matching_candidates": len(match_rows),
             "matching_confidence_counts": dict(match_conf_counts),
             "matching_by_target_dataset": {
                 "metro_stations": dict(metro_conf_counts),
                 "gtfs_stops": dict(bus_conf_counts),
             },
             "geo_verified_matches_count": geo_verified_count,
+            "geo_verified_matches_by_target_dataset": {
+                "metro_stations": sum(1 for r in metro_matches if r["geo_verified"] == "true"),
+                "gtfs_stops": sum(1 for r in bus_matches if r["geo_verified"] == "true"),
+            },
+            "geo_verified_meaning": "Indicates ONLY that the candidate geographic distance satisfies the configured threshold (<=250m Metro / <=100m GTFS bus); NOT independent physical identity verification.",
             "metro_geo_threshold_m": METRO_GEO_THRESHOLD_M,
             "bus_strong_geo_threshold_m": BUS_STRONG_GEO_THRESHOLD_M,
         },

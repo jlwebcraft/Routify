@@ -1,7 +1,7 @@
 # Phase 2 OpenStreetMap (OSM) Cleaning Report
 
 - **Phase:** Phase 2 — Data Cleaning and Preparation
-- **Script:** `scripts/data/clean_osm.py` (v1.1.0)
+- **Script:** `scripts/data/clean_osm.py` (v1.1.1)
 - **Raw Inputs:**
   - `data/raw/osm/ahmedabad_osm_transit.json`
   - `data/raw/osm/ahmedabad_osm_walking.json`
@@ -63,22 +63,26 @@ Non-additive overlapping tag occurrences (do **not** sum across rows):
 
 ## 2. GTFS / Metro Candidate Matching (`osm_gtfs_metro_matches.csv`)
 
-### 2.1 Targeted Correction (`v1.0.0` → `v1.1.0`)
-- **Previous Behavior:** `v1.0.0` matched Metro OSM `METRO_STATION` features via normalized names and substring fallback and assigned `STRONG_NAME_AND_GEO_MATCH` with blank `distance_m`, even though GMRC's `metro_stations.csv` contains zero station coordinates.
-- **Corrected Behavior:** `match_metro_candidates` uses strict `norm_name` + documented explicit alias rules (`METRO_EXPLICIT_ALIASES`, zero unsafe substring guesses), requires independent target coordinates to perform Haversine verification against `METRO_GEO_THRESHOLD_M = 250.0 m`, detects ambiguous/duplicate candidate matches (`POSSIBLE_MATCH_REQUIRES_REVIEW`), and assigns **`NAME_MATCH_GEO_UNVERIFIED`** whenever independent target coordinates are absent. `match_gtfs_bus_candidates` evaluates real GTFS stop coordinates against `BUS_STRONG_GEO_THRESHOLD_M = 100.0 m` (search radius `250.0 m`) and checks multi-stop ambiguity. **No station coordinates or identifiers are fabricated.**
+### 2.1 Targeted Corrections (`v1.0.0` → `v1.1.1`)
+- **`v1.1.0` (`metro_stations`):** Fixed blanket `STRONG_NAME_AND_GEO_MATCH` claims when `metro_stations.csv` lacked coordinates. `match_metro_candidates` requires independent target coordinates (`<= 250.0 m`) to set `geo_verified=true` and `STRONG_NAME_AND_GEO_MATCH`; without independent coordinates, matches receive **`NAME_MATCH_GEO_UNVERIFIED`**.
+- **`v1.1.1` (`gtfs_stops` geographic verification semantics):** Fixed `match_gtfs_bus_candidates` where the fallback `or same_name` branch previously set `geo_verified=true` even when `distance_m > BUS_STRONG_GEO_THRESHOLD_M` (`100.0 m`), which had inflated `geo_verified` on `4` name-only GTFS matches (`132.2 m–234.5 m`). Enforced independent evaluation of geographic proximity, name agreement, candidate ambiguity, and identity matching confidence:
+  - Name match + distance `<= 100.0 m` (unambiguous) → `STRONG_NAME_AND_GEO_MATCH`, `geo_verified=true`
+  - Name match + distance `> 100.0 m` → `POSSIBLE_MATCH_REQUIRES_REVIEW`, `geo_verified=false`
+  - Different name + distance `<= 100.0 m` → `POSSIBLE_MATCH_REQUIRES_REVIEW`, `geo_verified=true`
+  - Ambiguous multi-candidate match → `POSSIBLE_MATCH_REQUIRES_REVIEW`, `geo_verified` set strictly from distance threshold
+  - Unmatched → `UNMATCHED`, `geo_verified=false` (blank `matched_id`/`matched_name`)
+- **Semantics Distinction:** `geo_verified=true` indicates **only** that the configured proximity threshold was satisfied, **not** independent physical real-world verification (`identity_verification_status=OSM_COMMUNITY_UNVERIFIED`).
 
-### 2.2 Updated Confidence Counts (`249` Candidate Evaluations)
+### 2.2 Updated Confidence & Geographic Verification Counts (`249` Candidate Evaluations)
 
-| Target Dataset | Confidence Category | Count | Geographic Evidence (`geo_verified`) |
-|---|---|---:|---|
-| `metro_stations` (`53` OSM features) | `NAME_MATCH_GEO_UNVERIFIED` | **53** | `false` (`metro_stations.csv` has no coordinates; all `53` matched by exact name or documented alias) |
-| `metro_stations` (`53` OSM features) | `STRONG_NAME_AND_GEO_MATCH` | **0** | Independent Metro coordinates unavailable |
-| `gtfs_stops` (`196` OSM features) | `STRONG_NAME_AND_GEO_MATCH` | **59** | `true` (`distance_m <= 100.0 m`, unique name & coordinate agreement) |
-| `gtfs_stops` (`196` OSM features) | `POSSIBLE_MATCH_REQUIRES_REVIEW` | **93** | `true` (geo-only, name-only, or multi-stop ambiguity within `250.0 m`) |
-| `gtfs_stops` (`196` OSM features) | `UNMATCHED` | **44** | `false` (no matching GTFS stop within `250.0 m` + name check) |
-| **All Targets Combined (`249`)** | **Geographically Verified (`geo_verified = true`)** | **152** | `59` strong GTFS + `93` reviewable GTFS candidates |
-| **All Targets Combined (`249`)** | **Name-Only / Geo-Unverified (`geo_verified = false`)** | **53** | Metro name/alias matches awaiting independent coordinate verification |
-| **All Targets Combined (`249`)** | **Unmatched (`UNMATCHED`)** | **44** | Bus/platform OSM features without qualifying GTFS match |
+| Target Dataset | Confidence Category | Count | `geo_verified = true` | `geo_verified = false` | Distance / Evidence Breakdown |
+|---|---|---:|---:|---:|---|
+| `metro_stations` (`53`) | `NAME_MATCH_GEO_UNVERIFIED` | **53** | 0 | 53 | Matched by exact name or documented alias; independent coordinates absent |
+| `metro_stations` (`53`) | `STRONG_NAME_AND_GEO_MATCH` | **0** | 0 | 0 | Independent Metro coordinates unavailable |
+| `gtfs_stops` (`196`) | `STRONG_NAME_AND_GEO_MATCH` | **59** | 59 | 0 | `distance_m <= 100.0 m`, unique name & coordinate agreement |
+| `gtfs_stops` (`196`) | `POSSIBLE_MATCH_REQUIRES_REVIEW` | **93** | 89 | 4 | `89` within `100.0 m` (geo-only or ambiguous); `4` name matches `> 100.0 m` (`132.2–234.5 m`) with `geo_verified = false` |
+| `gtfs_stops` (`196`) | `UNMATCHED` | **44** | 0 | 44 | No qualifying GTFS stop match within `250.0 m` |
+| **Combined Total** | **All `249` Candidates** | **249** | **148** | **101** | **`148` GTFS-threshold satisfied (`0` Metro); `53` Metro name-only; `44` unmatched** |
 
 ---
 

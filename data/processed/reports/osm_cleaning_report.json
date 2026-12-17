@@ -1,6 +1,6 @@
 {
   "transformation_script": "scripts/data/clean_osm.py",
-  "transformation_version": "1.1.0",
+  "transformation_version": "1.1.1",
   "odbl_attribution": "Map data (c) OpenStreetMap contributors, ODbL v1.0",
   "transit": {
     "raw_elements": 445,
@@ -41,6 +41,7 @@
       },
       "note": "OSM Overpass extraction confirms community map presence and bounding-box geometry only; not independent physical station verification."
     },
+    "total_matching_candidates": 249,
     "matching_confidence_counts": {
       "POSSIBLE_MATCH_REQUIRES_REVIEW": 93,
       "NAME_MATCH_GEO_UNVERIFIED": 53,
@@ -57,7 +58,12 @@
         "UNMATCHED": 44
       }
     },
-    "geo_verified_matches_count": 152,
+    "geo_verified_matches_count": 148,
+    "geo_verified_matches_by_target_dataset": {
+      "metro_stations": 0,
+      "gtfs_stops": 148
+    },
+    "geo_verified_meaning": "Indicates ONLY that the candidate geographic distance satisfies the configured threshold (<=250m Metro / <=100m GTFS bus); NOT independent physical identity verification.",
     "metro_geo_threshold_m": 250.0,
     "bus_strong_geo_threshold_m": 100.0
   },

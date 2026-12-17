@@ -1,7 +1,7 @@
 # Phase 2 Cleaning Methodology — Routify
 
 **Phase:** Phase 2 — Data Cleaning and Preparation  
-**Pipeline Version:** `1.1.0`  
+**Pipeline Version:** `1.1.1`  
 **Approved Stack:** Python 3 (`3.13.5`) + Python Standard Library (`csv`, `json`, `hashlib`, `zipfile`, `io`, `re`, `math`, `heapq`, `pathlib`, `unittest`). Zero unapproved libraries (`Pandas`, `GeoPandas`, `Shapely`, `NetworkX` excluded).
 
 ---
@@ -40,7 +40,7 @@ All outputs live strictly under `data/processed/{gtfs,metro,osm,interchange,repo
 4. **Extended GTFS Service-Day Times:** `parse_gtfs_time_seconds` strictly follows GTFS syntax (`^(\d+):([0-5]\d):([0-5]\d)$`) without arbitrary 30h or 48h cutoffs, converting every syntactically valid time into total seconds since service-day origin without wrapping `25:30:00` around midnight and preserving raw strings. Rows are tagged with syntax class (`VALID_STANDARD`, `VALID_EXTENDED_SERVICE_DAY`, `INVALID_SYNTAX`), while `assess_trip_timing_context` separately evaluates sequence, intra-row/cross-stop chronology, and elapsed trip span (`> 4 hours` flagged `CONTEXT_SUSPICIOUS_DURATION`).
 5. **Calendar & Shapes Integrity:** Single 7-day calendar row flagged `weekday_weekend_verified=false`; orphaned `shapes.txt` (`0` linked trips) quarantined to `quarantined_shapes.csv` with consecutive duplicate removal count (`27,711`).
 6. **Metro Preservation (`clean_metro.py`):** Preserves all `57` ordered rows (`54` unique stations, `3` junctions), validates contiguous sequences & monotonic km/min/fare, retains differing official GMRC distance/time figures verbatim with `REQUIRES_REVIEW`, and never invents intermediate departure timestamps.
-7. **OSM Role, Verification Metadata & Matching (`clean_osm.py`):** Deduplicates on `(osm_type, osm_id)`, assigns non-overlapping primary roles, separates extraction/geographic-validity/unverified-identity metadata, uses explicit normalization + documented aliases with independent coordinate threshold checks (`NAME_MATCH_GEO_UNVERIFIED` when target coordinates are unavailable, `STRONG_NAME_AND_GEO_MATCH` only when verified within threshold, `POSSIBLE_MATCH_REQUIRES_REVIEW` on ambiguity or excess distance), and builds an undirected walking graph strictly for journey walking distance.
+7. **OSM Role, Verification Metadata & Matching (`clean_osm.py`):** Deduplicates on `(osm_type, osm_id)`, assigns non-overlapping primary roles, separates four independent dimensions—(a) source extraction status (`EXTRACTED_VALID`), (b) geographic proximity (`geo_verified=true` strictly iff target coordinates exist and `distance_m <= threshold_m`), (c) normalized name/alias agreement and ambiguity detection, and (d) independent real-world identity verification (`OSM_COMMUNITY_UNVERIFIED`)—assigning `NAME_MATCH_GEO_UNVERIFIED` whenever independent coordinates are absent, `POSSIBLE_MATCH_REQUIRES_REVIEW` with `geo_verified=false` when a name match exceeds `100.0 m`, and builds an undirected walking graph strictly for journey walking distance.
 8. **Interchange Ratio & Eligibility Gate (`validate_interchanges.py`):** Recalculates Haversine and Dijkstra OSM path distances, verifies endpoint existence/study bounds/path endpoints, records snap overhead, flags high-ratio/snap-dominated detours as `REQUIRES_REVIEW` (`routing_eligible=false`), restricts `routing_eligible=true` strictly to verified `VALIDATED_NETWORK_PATH` records, and marks `HAVERSINE_FALLBACK_ESTIMATE` rows `routing_eligible=false` (`FALLBACK_POLICY_ONLY_NOT_NETWORK_EDGE`) with `measurement_type=estimated`.
 
 ---
