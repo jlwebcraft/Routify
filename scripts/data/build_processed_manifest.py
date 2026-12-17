@@ -2,13 +2,38 @@
 """Phase 2 Step 6: Build data/processed/PROCESSED_MANIFEST.json with full SHA-256 provenance."""
 from __future__ import annotations
 
+import ast
 import csv
 import hashlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-TRANSFORMATION_VERSION = "1.0.0"
+MANIFEST_BUILDER_VERSION = "1.1.0"
+
+TRANSFORMATION_SCRIPTS = (
+    "scripts/data/validate_raw.py",
+    "scripts/data/clean_gtfs.py",
+    "scripts/data/clean_metro.py",
+    "scripts/data/clean_osm.py",
+    "scripts/data/validate_interchanges.py",
+)
+
+
+def load_script_transformation_version(script_path: Path) -> str:
+    """Read TRANSFORMATION_VERSION directly from a cleaning script AST; fail explicitly if missing."""
+    if not script_path.is_file():
+        raise RuntimeError(f"Transformation script not found for version lookup: {script_path}")
+    tree = ast.parse(script_path.read_text(encoding="utf-8"), filename=str(script_path))
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == "TRANSFORMATION_VERSION":
+                    val = ast.literal_eval(node.value)
+                    if isinstance(val, str) and val.strip():
+                        return val.strip()
+                    raise RuntimeError(f"Invalid TRANSFORMATION_VERSION value in {script_path}: {val!r}")
+    raise RuntimeError(f"TRANSFORMATION_VERSION constant missing in {script_path}")
 
 
 def _sha256(path: Path) -> str:
@@ -35,6 +60,11 @@ def build_processed_manifest(root: Path) -> dict:
     """Create PROCESSED_MANIFEST.json covering every generated artifact in data/processed/."""
     raw_manifest = json.loads((root / "data" / "MANIFEST.json").read_text(encoding="utf-8"))
     raw_by_rel = {e["relative_path"]: e for e in raw_manifest["files"]}
+
+    script_versions = {
+        rel_script: load_script_transformation_version(root / rel_script)
+        for rel_script in TRANSFORMATION_SCRIPTS
+    }
 
     proc_dir = root / "data" / "processed"
     out_manifest_path = proc_dir / "PROCESSED_MANIFEST.json"
@@ -106,6 +136,9 @@ def build_processed_manifest(root: Path) -> dict:
                 prov = "gtfs_community"
                 lims = "See gtfs_cleaning_summary.json."
 
+        if script not in script_versions:
+            script_versions[script] = load_script_transformation_version(root / script)
+
         entries.append({
             "processed_file_path": rel,
             "file_size_bytes": fp.stat().st_size,
@@ -113,7 +146,7 @@ def build_processed_manifest(root: Path) -> dict:
             "input_raw_file_paths": in_paths,
             "input_checksums": in_shas,
             "transformation_script": script,
-            "transformation_version": TRANSFORMATION_VERSION,
+            "transformation_version": script_versions[script],
             "processing_timestamp": run_ts,
             "record_count": _record_count(fp),
             "source_provenance": prov,
@@ -121,9 +154,10 @@ def build_processed_manifest(root: Path) -> dict:
         })
 
     manifest_obj = {
-        "manifest_version": "1.0",
+        "manifest_version": "1.1",
+        "manifest_builder_version": MANIFEST_BUILDER_VERSION,
+        "manifest_schema_note": "Each file entry records its responsible transformation_script and exact TRANSFORMATION_VERSION read from that script.",
         "phase": "Phase 2 — Data Cleaning and Preparation",
-        "transformation_version": TRANSFORMATION_VERSION,
         "processing_timestamp": run_ts,
         "total_processed_files": len(entries),
         "files": entries,
