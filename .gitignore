@@ -78,13 +78,22 @@ desktop.ini
 
 # Generated caches & large raw/external/exported datasets
 .cache/
-data/raw/*.pbf
-data/raw/*.osm
-data/raw/*.zip
-data/raw/*.csv.gz
-data/external/*.pbf
-data/external/*.osm
-data/external/*.zip
+data/raw/**/*.pbf
+data/raw/**/*.osm
+data/raw/**/*.zip
+data/raw/**/*.csv.gz
+data/raw/**/*.pdf
+data/raw/**/*.jpg
+data/raw/**/*.jpeg
+data/raw/**/*.png
+data/raw/**/*.xls
+data/external/**/*.pbf
+data/external/**/*.osm
+data/external/**/*.zip
+data/external/**/*.json
+data/external/**/*.geojson
+data/raw/osm/*.json
+data/raw/osm/*.geojson
 data/exports/*
 !data/exports/.gitkeep
 *.parquet

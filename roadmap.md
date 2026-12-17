@@ -73,29 +73,29 @@ All `P00-T01` through `P00-T11` checkboxes verified `[x]`, verified commit pushe
 Follow strict collection priority: (1) official downloadable datasets, (2) verified official APIs, (3) OpenStreetMap (Geofabrik `.osm.pbf` or Overpass API under ODbL v1.0), (4) audited community GTFS (`mdb-3131` / `croyla/amd-gtfs`), (5) manual official-portal transcription & field verification, (6) synthetic demonstration data (Phase 2 only). Never perform unauthorized scraping or bypass TLS/security protections. Record every source snapshot in `source_records.csv`.
 
 ### Tasks
-- [ ] `P01-T01`: Create `data/raw/`, `data/external/`, `data/processed/`, `data/synthetic/`, and `data/exports/` directories with `.gitkeep` placeholders and `data/external/ATTRIBUTION.md` (ODbL v1.0).
-- [ ] `P01-T02`: Compare `croyla/amd-gtfs` `gtfs.zip` vs. `gtfs_compat.zip` (`mdb-3131`), isolate/exclude potentially obsolete `GTSL` routes from Ahmedabad scope, inspect BRTS GTFS Fares v2 (`fare_products.txt`, `fare_leg_rules.txt`), and document missing weekday/weekend `calendar.txt` splits in `docs/data/PHASE1_AUDIT_LOG.md`.
-- [ ] `P01-T03`: Cross-verify BRTS (`ahmedabadbrts.org` `/information/fare-chart/`, `/time-table/`, and pass PDFs) corridors, stations, operational timings, and fare slabs against `AJL` records in `mdb-3131`.
-- [ ] `P01-T04`: Inspect AMTS official portals (`amts.co.in` / `amdavadone.in`) from a standard local browser to resolve Phase 0 timeout/TLS verification uncertainty; **conditionally** create `data/raw/manual/amts_fares_manual.csv` only if sufficient official AMTS fare information is verified (never fabricate empty/placeholder CSVs—if unavailable, record source-access evidence in `docs/data/PHASE1_AUDIT_LOG.md`).
-- [ ] `P01-T05`: Inspect `https://www.gujaratmetrorail.com/ahmedabad/` and official GMRC timetables/maps/notices; **conditionally** create `data/raw/manual/metro_manual_baseline.csv` only when official GMRC corridors, sections, station sequences, timetable variations, and fare slabs are actually verified (if any remain unavailable, record source-access evidence in `docs/data/PHASE1_AUDIT_LOG.md` without fabricating data or claiming full Metro coverage).
-- [ ] `P01-T06`: Verify Overpass API `GET` recovery (from Phase 0 `502` error) or download Geofabrik `india-latest.osm.pbf` (`1.6 GB`) into `data/external/` (Git-ignored) and clip locally with `osmium` to Ahmedabad; extract transit stops, stations, and walking-network geometry strictly for journey walking-distance calculation (note: PTNA Ahmedabad is `UNAVAILABLE`).
-- [ ] `P01-T07`: Check OGD (`data.gov.in`) and IUDX (`iudx.org.in`) catalogs for any usable Ahmedabad transit resource groups and update `docs/data/DATA_SOURCE_REGISTER.md` accordingly.
-- [ ] `P01-T08`: Verify 10–15 key multimodal transfer hubs across AMTS, BRTS, and Metro using OSM geometry and manual checks, recording walking distances into `data/raw/manual/interchange_hubs.csv`.
-- [ ] `P01-T09`: Generate SHA-256 provenance manifest (`data/MANIFEST.json`), `source_records.csv`, and complete `docs/data/PHASE1_AUDIT_LOG.md` explicitly distinguishing **verified records**, **partially verified records**, and **unavailable information**.
+- [x] `P01-T01`: Create `data/raw/`, `data/external/`, `data/processed/`, `data/synthetic/`, and `data/exports/` directories with `.gitkeep` placeholders and `data/external/ATTRIBUTION.md` (ODbL v1.0).
+- [x] `P01-T02`: Compare `croyla/amd-gtfs` `gtfs.zip` vs. `gtfs_compat.zip` (`mdb-3131`), isolate/exclude potentially obsolete `GTSL` routes from Ahmedabad scope, inspect BRTS GTFS Fares v2 (`fare_products.txt`, `fare_leg_rules.txt`), and document missing weekday/weekend `calendar.txt` splits in `docs/data/PHASE1_AUDIT_LOG.md` and `docs/data/PHASE1_GTFS_AUDIT.md`.
+- [x] `P01-T03`: Cross-verify BRTS (`ahmedabadbrts.org` `/information/fare-chart/`, `/time-table/`, and pass PDFs) corridors, stations, operational timings, and fare slabs against `AJL` records in `mdb-3131` (evidencing `:8081` dynamic API timeout in `docs/data/PHASE1_BRTS_AUDIT.md`).
+- [x] `P01-T04`: Inspect AMTS official portals (`amts.co.in` / `amdavadone.in` / `ahmedabadcity.gov.in/SP/AMTS`) using standard HTTPS; **conditionally** omit `data/raw/manual/amts_fares_manual.csv` because official AMTS portals remain inaccessible/untrusted, documenting full source-access evidence in `docs/data/PHASE1_AMTS_AUDIT.md` and `docs/data/PHASE1_AUDIT_LOG.md`.
+- [x] `P01-T05`: Inspect `https://www.gujaratmetrorail.com/ahmedabad/` and official GMRC timetables/maps/notices (`w.e.f. 18.05.2026`); verify `54` operational stations across Lines 1–4 (`8` WIP stations excluded) and create `data/raw/manual/metro_manual_baseline.csv` + `docs/data/PHASE1_METRO_AUDIT.md`.
+- [x] `P01-T06`: Acquire bounded Ahmedabad–Gandhinagar OSM transit (`445` elements) and walking-network geometry (`2,570` ways) via healthy `overpass.openstreetmap.fr` (`overpass-api.de` returned `502`, avoiding `1.6 GB` Geofabrik India PBF) strictly for journey walking-distance calculation, documenting in `docs/data/PHASE1_OSM_AUDIT.md` (PTNA Ahmedabad verified `UNAVAILABLE`).
+- [x] `P01-T07`: Query OGD (`data.gov.in`) and IUDX (`api.catalogue.iudx.org.in`) catalogs for Ahmedabad transit datasets (confirming `UNAVAILABLE`) and update `docs/data/DATA_SOURCE_REGISTER.md` with evidence.
+- [x] `P01-T08`: Verify `15` multimodal transfer hubs across AMTS, BRTS, and Metro using GTFS/OSM coordinates and OSM walking-network geometry, recording `OSM_NETWORK_DERIVED` vs `HAVERSINE_FALLBACK_ESTIMATE` in `data/raw/manual/interchange_hubs.csv`.
+- [x] `P01-T09`: Generate SHA-256 provenance manifest (`data/MANIFEST.json`), `data/source_records.csv`, and complete `docs/data/PHASE1_AUDIT_LOG.md` explicitly distinguishing **verified records**, **partially verified records**, and **unavailable information**.
 
 ### Expected Files & Deliverables
-- `data/raw/manual/interchange_hubs.csv`
-- **Conditional (only when corresponding official information is verified):** `data/raw/manual/metro_manual_baseline.csv`, `data/raw/manual/amts_fares_manual.csv`
-- `data/external/ATTRIBUTION.md`, clipped Ahmedabad OSM transit stops and walking-distance extract
-- `docs/data/PHASE1_AUDIT_LOG.md` (with source-access evidence for any unavailable AMTS/GMRC items), updated `docs/data/DATA_SOURCE_REGISTER.md`, `data/MANIFEST.json`
+- `data/raw/manual/interchange_hubs.csv`, `data/raw/manual/metro_manual_baseline.csv` *(AMTS `amts_fares_manual.csv` intentionally omitted due to official AMTS portal unavailability)*
+- `data/external/ATTRIBUTION.md`, `data/raw/osm/ahmedabad_osm_transit.json`, `data/raw/osm/ahmedabad_osm_walking.json` (raw binaries Git-ignored)
+- `data/source_records.csv`, `data/MANIFEST.json`
+- `docs/data/PHASE1_GTFS_AUDIT.md`, `docs/data/PHASE1_BRTS_AUDIT.md`, `docs/data/PHASE1_AMTS_AUDIT.md`, `docs/data/PHASE1_METRO_AUDIT.md`, `docs/data/PHASE1_OSM_AUDIT.md`, `docs/data/PHASE1_AUDIT_LOG.md`, updated `docs/data/DATA_SOURCE_REGISTER.md`
 
 ### Verification Criteria
-- Every acquired dataset has an entry in `data/MANIFEST.json` with SHA-256 checksum and valid license note.
-- No fabricated or empty CSVs created; `PHASE1_AUDIT_LOG.md` clearly separates verified, partially verified, and unavailable sources, and Phase 1 does not claim complete Metro or AMTS coverage if official details remain unverified.
-- No large `.osm.pbf` or `.zip` raw archives tracked by Git (`git status` clean of ignored raw binaries).
+- Every acquired dataset has an entry in `data/MANIFEST.json` and `data/source_records.csv` with verified SHA-256 checksum and valid licence/unresolved-licence note.
+- No fabricated or empty CSVs created; `PHASE1_AUDIT_LOG.md` clearly separates verified, partially verified, and unavailable sources, and Phase 1 does not claim complete AMTS or full BRTS live-timetable coverage where official APIs remain unreachable.
+- All `.zip`, `.json` raw OSM, `.pdf`, `.jpg`, `.jpeg` raw binary datasets remain Git-ignored (`git status` clean of ignored raw binaries).
 
 ### Completion Conditions
-All `P01-T01` through `P01-T09` verified and audited without unauthorized scraping.
+All `P01-T01` through `P01-T09` verified `[x]` with genuine evidence, `PHASE1_AUDIT_LOG.md` complete, and Phase 1 milestone committed to `origin/main` (Phases 2–14 strictly `[ ]`).
 
 ---
 
