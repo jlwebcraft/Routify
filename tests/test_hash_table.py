@@ -247,6 +247,38 @@ class TestHashTableCollisionsAndResizing(unittest.TestCase):
         self.assertEqual(ht.get("key_0"), 999)
         _assert_table_invariants(self, ht)
 
+    def test_small_max_load_factor_doubles_until_satisfied(self):
+        # Case 1: initial_capacity=1, max_load_factor=0.1 -> capacity must jump to 16
+        ht1: HashTable[str, int] = HashTable(initial_capacity=1, max_load_factor=0.1)
+        ht1.insert("A", 1)
+        self.assertEqual(len(ht1._buckets), 16)
+        self.assertEqual(ht1.size(), 1)
+        self.assertLessEqual(ht1.load_factor(), 0.1)
+        self.assertEqual(ht1.get("A"), 1)
+        _assert_table_invariants(self, ht1)
+
+        # Updating existing key with small max_load_factor must not resize
+        ht1.insert("A", 42)
+        self.assertEqual(len(ht1._buckets), 16)
+        self.assertEqual(ht1.size(), 1)
+        self.assertEqual(ht1.get("A"), 42)
+
+        # Case 2: initial_capacity=2, max_load_factor=0.2 across multiple distinct keys
+        ht2: HashTable[str, int] = HashTable(initial_capacity=2, max_load_factor=0.2)
+        for i in range(10):
+            ht2.insert(f"k_{i}", i * 10)
+            self.assertLessEqual(ht2.load_factor(), 0.2)
+            _assert_table_invariants(self, ht2)
+
+        cap_before_update = len(ht2._buckets)
+        ht2.insert("k_0", -1)
+        self.assertEqual(len(ht2._buckets), cap_before_update)
+        self.assertEqual(ht2.size(), 10)
+        self.assertEqual(ht2.get("k_0"), -1)
+        for i in range(1, 10):
+            self.assertEqual(ht2.get(f"k_{i}"), i * 10)
+        _assert_table_invariants(self, ht2)
+
 
 class TestHashTableExceptionSafetyAndStress(unittest.TestCase):
     def test_hash_and_eq_failures_preserve_table_state(self):

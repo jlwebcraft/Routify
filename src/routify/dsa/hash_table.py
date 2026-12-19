@@ -135,8 +135,11 @@ class HashTable[K, V]:
             existing.value = value
             return
 
-        if (self._size + 1) / len(self._buckets) > self._max_load_factor:
-            self._resize(len(self._buckets) * 2)
+        new_capacity = len(self._buckets)
+        while (self._size + 1) / new_capacity > self._max_load_factor:
+            new_capacity *= 2
+        if new_capacity != len(self._buckets):
+            self._resize(new_capacity)
 
         idx = self._bucket_index(key_hash, len(self._buckets))
         self._buckets[idx] = _HashNode(key, value, self._buckets[idx])
