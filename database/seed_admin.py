@@ -10,10 +10,7 @@ Security rules:
 """
 from __future__ import annotations
 
-import base64
 import getpass
-import hashlib
-import os
 import sys
 from pathlib import Path
 
@@ -21,15 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from routify.db.connection import load_db_config, load_dotenv_file, managed_connection, transaction
-
-PBKDF2_ITERATIONS = 260_000
-
-
-def hash_password(plain_password: str) -> str:
-    """Hash a password using salted PBKDF2-HMAC-SHA256 (stdlib only)."""
-    salt = os.urandom(16)
-    dk = hashlib.pbkdf2_hmac("sha256", plain_password.encode("utf-8"), salt, PBKDF2_ITERATIONS)
-    return f"pbkdf2_sha256${PBKDF2_ITERATIONS}${base64.b64encode(salt).decode('ascii')}${base64.b64encode(dk).decode('ascii')}"
+from routify.security import PBKDF2_ITERATIONS, hash_password
 
 
 def seed_initial_admin(full_name: str, email: str, password: str, profile: str = "admin") -> int:
