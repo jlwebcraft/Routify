@@ -198,7 +198,7 @@ All `P04-T01` through `P04-T07` verified complete on `main` (Checkpoints A–F: 
 ### Category A — Journey-Engine Integrated Structures
 - [x] `P05-T01`: Implement `Stack` (`src/routify/dsa/stack.py`) — Engine application: shortest-path parent-pointer backtracking and comparison history undo stack.
 - [x] `P05-T02`: Implement `Queue` (`src/routify/dsa/queue.py`) — Engine application: BFS unweighted hop-minimal stop reachability exploration.
-- [ ] `P05-T03`: Implement `PriorityQueue` (`src/routify/dsa/priority_queue.py`) — Engine application: Dijkstra / weighted multimodal journey search queue.
+- [x] `P05-T03`: Implement `PriorityQueue` (`src/routify/dsa/priority_queue.py`) — Engine application: Dijkstra / weighted multimodal journey search queue.
 - [ ] `P05-T04`: Implement `AVLTree` (`src/routify/dsa/avl_tree.py`) with `LL`/`RR`/`LR`/`RL` rotations — Engine application: self-balancing $O(\log n)$ sorted stop-name prefix/range index.
 - [ ] `P05-T05`: Implement `MinHeap` and `MaxHeap` (`src/routify/dsa/heaps.py`) — Engine application: top-$k$ lowest-duration/cost routes (`MinHeap`) and top-$k$ highest composite-score recommendations (`MaxHeap`).
 - [ ] `P05-T06`: Implement `HashTable` (`src/routify/dsa/hash_table.py`) with collision handling & dynamic resizing — Engine application: $O(1)$ average stop/route/fare-area lookup cache.
