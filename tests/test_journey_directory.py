@@ -188,6 +188,19 @@ class TestRouteInformation(unittest.TestCase):
         self.assertEqual(info.status, "INCOMPLETE")
         self.assertEqual(info.route.mode_id, "BRTS")
 
+    def test_route_stop_records_are_not_attributed_across_duplicate_mode_ids(self):
+        routes = [_route("COLLIDE", "AMTS"), _route("COLLIDE", "BRTS")]
+        records = (_record("COLLIDE", "UP", 1, "S1"), _record("COLLIDE", "UP", 2, "S2"))
+        directory = StopDirectory(self.stops, routes=routes, route_stops=records)
+
+        for mode in ("AMTS", "BRTS"):
+            with self.subTest(mode=mode):
+                info = directory.get_route_info("COLLIDE", mode_id=mode)
+                self.assertEqual(info.status, "INCOMPLETE")
+                self.assertEqual(info.route.mode_id, mode)
+                self.assertEqual(info.stops, ())
+                self.assertIn("cannot be attributed", info.detail)
+
     def test_duplicate_route_identifier_is_reported_ambiguous(self):
         routes = [_route("DUP", "AMTS"), _route("DUP", "BRTS")]
         info = StopDirectory(routes=routes).get_route_info("DUP")

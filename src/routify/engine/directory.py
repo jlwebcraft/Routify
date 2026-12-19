@@ -196,6 +196,18 @@ class StopDirectory:
             return RouteInformation("AMBIGUOUS", None, {}, f"Route identifier {identifier!r} matches multiple supplied routes; specify a unique identifier.")
 
         route = matches[0]
+        identifier_collisions = sum(item.route_id == identifier for item in self._routes) > 1
+        if identifier_collisions:
+            # RouteStopRecord has no mode or route-revision key beyond route_id;
+            # records cannot be safely attributed when caller input reuses an ID.
+            return RouteInformation(
+                "INCOMPLETE",
+                route,
+                {},
+                "Route metadata is available, but route-stop records cannot be attributed "
+                "because this route_id is shared by multiple supplied routes.",
+            )
+
         entries_by_direction: dict[str, tuple[RouteStopEntry, ...]] = {}
         route_records: list[RouteStopRecord] = []
         for (record_route_id, direction), records in sorted(self._route_stops.items()):
