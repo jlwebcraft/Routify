@@ -1,7 +1,8 @@
 """Manual Python data structures package for Routify (zero built-in shortcut wrappers)."""
 from routify.dsa.avl_tree import AVLTree
+from routify.dsa.heaps import MaxHeap, MinHeap
 from routify.dsa.priority_queue import PriorityQueue
 from routify.dsa.queue import Queue
 from routify.dsa.stack import Stack
 
-__all__ = ["Stack", "Queue", "PriorityQueue", "AVLTree"]
+__all__ = ["Stack", "Queue", "PriorityQueue", "AVLTree", "MinHeap", "MaxHeap"]
