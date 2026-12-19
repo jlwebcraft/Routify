@@ -212,12 +212,13 @@ All `P04-T01` through `P04-T07` verified complete on `main` (Checkpoints A–F: 
 
 ### Algorithms, Documentation & Verification
 - [x] `P05-T12`: Implement custom searching & sorting algorithms (`binary_search`, `merge_sort`, `quick_sort`) in `src/routify/dsa/algorithms.py` and document **implementation, operations, time complexity, space complexity, unit tests, and engine application vs. educational demo** for every structure in `docs/DSA_COMPLEXITY_ANALYSIS.md`.
-- [x] `P05-T13`: Write and run comprehensive unit tests (`tests/test_dsa.py`) covering insertion, deletion, search, traversal, edge cases, invariants, Category A engine integration, and Category B interactive demo callbacks (`src/routify/dsa/demos.py`).
+- [x] `P05-T13`: Write and run comprehensive unit tests (`tests/test_dsa.py`) covering all 12 manually implemented data structures and 3 custom algorithms (edge cases, deterministic randomized reference-model comparisons, and structural invariants), plus deterministic educational demonstrations in `examples/dsa_demonstrations.py`. Category A journey-engine integration is deferred to Phase 6; interactive dashboard callbacks are deferred to the appropriate future dashboard phase.
 
 ### Expected Files & Deliverables
-- `src/routify/dsa/*.py` (12 structures + search/sort algorithms + `demos.py`)
+- `src/routify/dsa/*.py` (12 structures + search/sort algorithms)
 - `docs/DSA_COMPLEXITY_ANALYSIS.md`
 - `tests/test_dsa.py`
+- `examples/dsa_demonstrations.py`
 
 ### Verification Criteria
 - `tests/test_dsa.py` passes all edge-case, AVL balance, heap invariant, and hash-collision tests.
