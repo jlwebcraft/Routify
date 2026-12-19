@@ -105,20 +105,29 @@ class MinHeap[T]:
             self._data.pop()
             raise
 
-    def _sift_down(self, index: int) -> None:
-        heap_len = len(self._data)
+    def _plan_sift_down(self, candidate: T, new_len: int) -> list[int]:
+        """Compute sift-down promotion indices without mutating ``self._data``.
+
+        Runs in O(log n) time and O(log n) auxiliary space so every comparison
+        executes strictly once; if any comparison raises, ``self._data`` remains
+        completely untouched.
+        """
+        path: list[int] = []
+        index = 0
         while True:
-            smallest = index
             left_idx = _left_child(index)
-            right_idx = _right_child(index)
-            if left_idx < heap_len and self._data[left_idx] < self._data[smallest]:  # type: ignore[operator]
-                smallest = left_idx
-            if right_idx < heap_len and self._data[right_idx] < self._data[smallest]:  # type: ignore[operator]
-                smallest = right_idx
-            if smallest == index:
+            if left_idx >= new_len:
                 break
-            self._swap(index, smallest)
-            index = smallest
+            right_idx = _right_child(index)
+            smallest_idx = left_idx
+            if right_idx < new_len and self._data[right_idx] < self._data[left_idx]:  # type: ignore[operator]
+                smallest_idx = right_idx
+            if self._data[smallest_idx] < candidate:  # type: ignore[operator]
+                path.append(smallest_idx)
+                index = smallest_idx
+            else:
+                break
+        return path
 
     def insert(self, item: T) -> None:
         """Insert ``item`` while preserving the min-heap invariant. Complexity: O(log n)."""
@@ -129,18 +138,30 @@ class MinHeap[T]:
         self._sift_up(len(self._data) - 1)
 
     def extract_min(self) -> T:
-        """Remove and return the smallest item. Complexity: O(log n).
+        """Remove and return the smallest item (exception-safe).
+
+        Complexity: O(log n) time, O(log n) auxiliary space for the read-only
+        sift-down plan so failed comparisons never mutate the heap.
 
         Raises:
             IndexError: If the heap is empty.
         """
         if not self._data:
             raise IndexError("Cannot extract minimum from an empty MinHeap.")
+        if len(self._data) == 1:
+            return self._data.pop()
+
         root = self._data[0]
-        last = self._data.pop()
-        if self._data:
-            self._data[0] = last
-            self._sift_down(0)
+        candidate = self._data[-1]
+        path = self._plan_sift_down(candidate, len(self._data) - 1)
+
+        # Commit phase: pure index updates + pop (zero user comparisons)
+        self._data.pop()
+        hole = 0
+        for child_idx in path:
+            self._data[hole] = self._data[child_idx]
+            hole = child_idx
+        self._data[hole] = candidate
         return root
 
     def peek(self) -> T:
@@ -208,20 +229,29 @@ class MaxHeap[T]:
             self._data.pop()
             raise
 
-    def _sift_down(self, index: int) -> None:
-        heap_len = len(self._data)
+    def _plan_sift_down(self, candidate: T, new_len: int) -> list[int]:
+        """Compute sift-down promotion indices without mutating ``self._data``.
+
+        Runs in O(log n) time and O(log n) auxiliary space so every comparison
+        executes strictly once; if any comparison raises, ``self._data`` remains
+        completely untouched.
+        """
+        path: list[int] = []
+        index = 0
         while True:
-            largest = index
             left_idx = _left_child(index)
-            right_idx = _right_child(index)
-            if left_idx < heap_len and self._data[left_idx] > self._data[largest]:  # type: ignore[operator]
-                largest = left_idx
-            if right_idx < heap_len and self._data[right_idx] > self._data[largest]:  # type: ignore[operator]
-                largest = right_idx
-            if largest == index:
+            if left_idx >= new_len:
                 break
-            self._swap(index, largest)
-            index = largest
+            right_idx = _right_child(index)
+            largest_idx = left_idx
+            if right_idx < new_len and self._data[right_idx] > self._data[left_idx]:  # type: ignore[operator]
+                largest_idx = right_idx
+            if self._data[largest_idx] > candidate:  # type: ignore[operator]
+                path.append(largest_idx)
+                index = largest_idx
+            else:
+                break
+        return path
 
     def insert(self, item: T) -> None:
         """Insert ``item`` while preserving the max-heap invariant. Complexity: O(log n)."""
@@ -232,18 +262,30 @@ class MaxHeap[T]:
         self._sift_up(len(self._data) - 1)
 
     def extract_max(self) -> T:
-        """Remove and return the largest item. Complexity: O(log n).
+        """Remove and return the largest item (exception-safe).
+
+        Complexity: O(log n) time, O(log n) auxiliary space for the read-only
+        sift-down plan so failed comparisons never mutate the heap.
 
         Raises:
             IndexError: If the heap is empty.
         """
         if not self._data:
             raise IndexError("Cannot extract maximum from an empty MaxHeap.")
+        if len(self._data) == 1:
+            return self._data.pop()
+
         root = self._data[0]
-        last = self._data.pop()
-        if self._data:
-            self._data[0] = last
-            self._sift_down(0)
+        candidate = self._data[-1]
+        path = self._plan_sift_down(candidate, len(self._data) - 1)
+
+        # Commit phase: pure index updates + pop (zero user comparisons)
+        self._data.pop()
+        hole = 0
+        for child_idx in path:
+            self._data[hole] = self._data[child_idx]
+            hole = child_idx
+        self._data[hole] = candidate
         return root
 
     def peek(self) -> T:

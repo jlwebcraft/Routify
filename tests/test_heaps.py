@@ -266,6 +266,88 @@ class TestHeapComparisonsAndValidation(unittest.TestCase):
         self.assertEqual(min_h.size(), 3)
         _assert_min_heap(self, min_h)
 
+    def test_extract_min_and_max_preserve_exact_state_on_sift_down_error(self):
+        class _FaultyError(RuntimeError):
+            pass
+
+        class _ToggleItem:
+            def __init__(self, value: int, state: dict[str, bool]) -> None:
+                self.value = value
+                self._state = state
+
+            def __eq__(self, other: object) -> bool:
+                if not isinstance(other, _ToggleItem):
+                    return NotImplemented
+                return self.value == other.value
+
+            def __lt__(self, other: object) -> bool:
+                if not isinstance(other, _ToggleItem):
+                    return NotImplemented
+                if self._state["fail"] or other._state["fail"]:
+                    raise _FaultyError("deliberate sift-down failure")
+                return self.value < other.value
+
+            def __gt__(self, other: object) -> bool:
+                if not isinstance(other, _ToggleItem):
+                    return NotImplemented
+                if self._state["fail"] or other._state["fail"]:
+                    raise _FaultyError("deliberate sift-down failure")
+                return self.value > other.value
+
+            def __le__(self, other: object) -> bool:
+                if not isinstance(other, _ToggleItem):
+                    return NotImplemented
+                if self._state["fail"] or other._state["fail"]:
+                    raise _FaultyError("deliberate sift-down failure")
+                return self.value <= other.value
+
+            def __ge__(self, other: object) -> bool:
+                if not isinstance(other, _ToggleItem):
+                    return NotImplemented
+                if self._state["fail"] or other._state["fail"]:
+                    raise _FaultyError("deliberate sift-down failure")
+                return self.value >= other.value
+
+        # MinHeap extraction exception safety
+        min_state = {"fail": False}
+        min_h: MinHeap[_ToggleItem] = MinHeap()
+        for val in (10, 30, 20, 50, 40, 60):
+            min_h.insert(_ToggleItem(val, min_state))
+        min_snapshot = list(min_h._data)
+        min_root = min_h.peek()
+
+        min_state["fail"] = True
+        with self.assertRaises(_FaultyError):
+            min_h.extract_min()
+        self.assertEqual(min_h._data, min_snapshot)
+        self.assertEqual(min_h.size(), 6)
+        self.assertIs(min_h.peek(), min_root)
+
+        min_state["fail"] = False
+        _assert_min_heap(self, min_h)
+        self.assertEqual([min_h.extract_min().value for _ in range(6)], [10, 20, 30, 40, 50, 60])
+        self.assertTrue(min_h.is_empty())
+
+        # MaxHeap extraction exception safety
+        max_state = {"fail": False}
+        max_h: MaxHeap[_ToggleItem] = MaxHeap()
+        for val in (60, 40, 50, 20, 30, 10):
+            max_h.insert(_ToggleItem(val, max_state))
+        max_snapshot = list(max_h._data)
+        max_root = max_h.peek()
+
+        max_state["fail"] = True
+        with self.assertRaises(_FaultyError):
+            max_h.extract_max()
+        self.assertEqual(max_h._data, max_snapshot)
+        self.assertEqual(max_h.size(), 6)
+        self.assertIs(max_h.peek(), max_root)
+
+        max_state["fail"] = False
+        _assert_max_heap(self, max_h)
+        self.assertEqual([max_h.extract_max().value for _ in range(6)], [60, 50, 40, 30, 20, 10])
+        self.assertTrue(max_h.is_empty())
+
 
 if __name__ == "__main__":
     unittest.main()
