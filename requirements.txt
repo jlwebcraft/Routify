@@ -1,4 +1,5 @@
 # Routify — Approved Python Dependencies
 # Phase 3: Minimal PostgreSQL DB-API 2.0 driver only (no ORM / no SQLAlchemy).
-# Scientific/UI packages (numpy, matplotlib, streamlit) will be added in Phases 7-9.
+# NumPy supports the Phase 7 statistics engine; visualization packages remain for later phases.
+numpy==2.1.3
 psycopg[binary]==3.3.10
