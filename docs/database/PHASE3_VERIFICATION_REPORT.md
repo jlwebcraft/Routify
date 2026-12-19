@@ -61,14 +61,27 @@ Data-quality checks verified:
 
 ---
 
-## 4. Security, RBAC & Initial Admin Setup Verification
+## 4. Security, Least-Privilege Logins, RLS & Admin Provisioning
 
-- **Roles verified live via `SET LOCAL ROLE` inside rolled-back transactions (`test_rbac_least_privilege_roles`):**
-  - `routify_commuter_role`: read catalog + `fn_calculate_fare`; denied `DELETE` on `TransportRoutes`, `INSERT` on `TransportAuditLog`, and `SELECT password_hash` on `Users`.
-  - `routify_analytics_ro`: read analytical views; denied `DELETE` on `JourneyAnalytics` and `SELECT email` on `Users`.
-  - `routify_admin_role`: can `INSERT` into `TransportRoutes` (firing audit trigger); denied `DELETE` on `TransportAuditLog`.
+- **Login Identities Provisioned (`database/provision_logins.py`, all `LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS`):**
+  - `routify_commuter_app` → member of `routify_commuter_role`
+  - `routify_admin_app` → member of `routify_admin_role`
+  - `routify_analytics_app` → member of `routify_analytics_ro`
+  - Local DBA (`postgres` in `.env` `ROUTIFY_DBA_*` only) reserved strictly for schema migrations and `src/routify/db/loader.py` bulk ingestion. Application profiles reject `postgres` explicitly.
+  - All login passwords generated locally with `secrets.token_urlsafe(24)` into Git-ignored `.env` (never printed or committed).
+- **Row-Level Security (`database/05_security_rls_and_logins.sql`, `MIGRATION_05_EXIT=0`):**
+  - `ENABLE` + `FORCE ROW LEVEL SECURITY` verified active (`relrowsecurity=t`, `relforcerowsecurity=t`) across all 6 user-owned tables: `users`, `userpreferences`, `journeys`, `journeysegments`, `journeyhistory`, `favouriteroutes` (**22 explicit policies**).
+  - `vw_user_monthly_expenditure` hardened with `security_invoker = true` and revoked from `routify_analytics_ro`.
+  - Stored procedures (`sp_record_journey_with_segments`, `sp_save_favourite_route`) enforce transaction-local `fn_current_app_user_id()`, raising `28000` (`UNAUTHENTICATED`) when unset and `42501` (`UNAUTHORIZED_USER_IMPERSONATION`) on cross-user calls.
+- **Live Login Tests Verified (`tests/test_database.py`):**
+  - Real `routify_commuter_app` login verified: catalog reads & `fn_calculate_fare` allowed; `password_hash`, cross-user reads/inserts/deletes, procedure impersonation, route/fare mutations, audit writes, `GRANT`, and `ALTER TABLE ... DISABLE TRIGGER` all denied (`42501` / `0` rows affected / `28000`).
+  - Real `routify_admin_app` login verified: transport CRUD + audit triggers work; `DELETE`/`UPDATE`/`TRUNCATE` on `TransportAuditLog` and `CREATE ROLE` denied (`42501`).
+  - Real `routify_analytics_app` login verified: `vw_route_summary` (`627/627`), `vw_multimodal_interchanges`, `vw_peak_vs_offpeak_metrics` allowed; `Users`, `password_hash`, `UserPreferences`, `FavouriteRoutes`, `TransportAuditLog`, `vw_user_monthly_expenditure`, and mutations denied (`42501`).
+- **Loader Trigger Safety:** `src/routify/db/loader.py` executes `ALTER TABLE FareRules DISABLE TRIGGER audit_fare_rules` transactionally inside `with transaction(conn):` (verified live: deliberate `CHECK` failure rolls back the transaction and leaves `audit_fare_rules` enabled with `tgenabled = 'O'`).
 - **Initial Admin Seeding (`database/seed_admin.py`):**
-  - Interactive `getpass` input, PBKDF2-HMAC-SHA256 (`260,000` iterations, random 16-byte salt verified unique), refuses to overwrite an existing admin, logs `PROVISION_ADMIN` to `TransportAuditLog`. No default admin account created in `routify_db`.
+  - Defaults to `profile='admin'` (refuses `'commuter'`), interactive `getpass`, PBKDF2-HMAC-SHA256 (`260,000` iterations, unique 16-byte salt), refuses overwrite, logs `PROVISION_ADMIN` to `TransportAuditLog`. No default admin account created in `routify_db`.
+- **Pre-Migration Backup:** Created outside Git at `scratch/routify_db_pre_sec_backup.dump` (`1,137,393` bytes, `PG_DUMP_EXIT=0`).
+- **Academic Prototype Caveat:** Routify remains a localhost-only academic prototype, not a production internet-facing deployment.
 
 ---
 

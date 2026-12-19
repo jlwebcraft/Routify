@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from routify.db.connection import managed_connection, transaction
+from routify.db.connection import load_db_config, load_dotenv_file, managed_connection, transaction
 
 PBKDF2_ITERATIONS = 260_000
 
@@ -32,8 +32,13 @@ def hash_password(plain_password: str) -> str:
     return f"pbkdf2_sha256${PBKDF2_ITERATIONS}${base64.b64encode(salt).decode('ascii')}${base64.b64encode(dk).decode('ascii')}"
 
 
-def seed_initial_admin(full_name: str, email: str, password: str) -> int:
-    """Insert initial administrator account only if no admin currently exists."""
+def seed_initial_admin(full_name: str, email: str, password: str, profile: str = "admin") -> int:
+    """Insert initial administrator account only if no admin currently exists.
+
+    Uses the explicitly configured local 'admin' (or 'dba') identity — never 'commuter'.
+    """
+    if profile not in ("admin", "dba"):
+        raise ValueError("Initial admin seeding requires 'admin' or 'dba' database profile.")
     clean_name = full_name.strip()
     clean_email = email.strip().lower()
     if len(clean_name) < 2:
@@ -44,7 +49,8 @@ def seed_initial_admin(full_name: str, email: str, password: str) -> int:
         raise ValueError("Administrator password must be at least 12 characters.")
 
     pw_hash = hash_password(password)
-    with managed_connection() as conn:
+    cfg = load_db_config(profile=profile)
+    with managed_connection(config=cfg) as conn:
         with transaction(conn):
             with conn.cursor() as cur:
                 cur.execute("SELECT user_id, email FROM Users WHERE role = 'admin' LIMIT 1")
@@ -76,6 +82,7 @@ def seed_initial_admin(full_name: str, email: str, password: str) -> int:
 
 
 def main() -> int:
+    load_dotenv_file(ROOT / ".env")
     print("=== Routify Local Initial Administrator Setup ===")
     full_name = input("Admin full name: ").strip()
     email = input("Admin email: ").strip()

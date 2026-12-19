@@ -99,10 +99,10 @@ GRANT SELECT ON
     SourceRecords, TransportOperators, TransportModes, TransportStops,
     TransportRoutes, RouteStops, Timetables, FareRules,
     Journeys, JourneySegments, JourneyHistory, JourneyAnalytics,
-    vw_route_summary, vw_multimodal_interchanges, vw_user_monthly_expenditure, vw_peak_vs_offpeak_metrics
+    vw_route_summary, vw_multimodal_interchanges, vw_peak_vs_offpeak_metrics
 TO routify_analytics_ro;
 
-REVOKE ALL ON Users, UserPreferences, FavouriteRoutes, TransportAuditLog FROM routify_analytics_ro;
+REVOKE ALL ON Users, UserPreferences, FavouriteRoutes, TransportAuditLog, vw_user_monthly_expenditure FROM routify_analytics_ro;
 GRANT EXECUTE ON FUNCTION fn_calculate_fare(VARCHAR, NUMERIC, BOOLEAN, VARCHAR, VARCHAR, VARCHAR, DATE) TO routify_analytics_ro;
 
 -- -----------------------------------------------------------------------------

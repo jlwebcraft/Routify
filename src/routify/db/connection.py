@@ -1,12 +1,22 @@
-"""PostgreSQL DB-API 2.0 connection manager reading strictly from environment variables."""
+"""PostgreSQL DB-API 2.0 connection manager with explicit least-privilege identity profiles."""
 from __future__ import annotations
 
 import os
 from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Iterator, Mapping
 
 import psycopg
+
+VALID_PROFILES = ("commuter", "admin", "analytics", "dba")
+
+_PROFILE_ENV_MAP = {
+    "commuter": ("ROUTIFY_COMMUTER_DB_USER", "ROUTIFY_COMMUTER_DB_PASSWORD"),
+    "admin": ("ROUTIFY_ADMIN_DB_USER", "ROUTIFY_ADMIN_DB_PASSWORD"),
+    "analytics": ("ROUTIFY_ANALYTICS_DB_USER", "ROUTIFY_ANALYTICS_DB_PASSWORD"),
+    "dba": ("ROUTIFY_DBA_DB_USER", "ROUTIFY_DBA_DB_PASSWORD"),
+}
 
 
 class DatabaseConfigError(RuntimeError):
@@ -24,23 +34,47 @@ class DatabaseConfig:
     dbname: str
     user: str
     password: str
+    profile: str
     connect_timeout: int = 10
 
 
-def load_db_config(env: Mapping[str, str] | None = None) -> DatabaseConfig:
-    """Load PostgreSQL connection settings exclusively from environment variables.
+def load_dotenv_file(env_path: Path, override: bool = False) -> None:
+    """Minimal stdlib .env loader (no python-dotenv dependency, never prints values)."""
+    if not env_path.is_file():
+        return
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip()
+        val = val.strip()
+        if len(val) >= 2 and ((val[0] == val[-1] == '"') or (val[0] == val[-1] == "'")):
+            val = val[1:-1]
+        if override or key not in os.environ:
+            os.environ[key] = val
 
-    Prefers ROUTIFY_DB_* variables; allows fallback to DB_HOST/DB_PORT/DB_USERNAME/DB_PASSWORD
-    for shared local PostgreSQL service credentials, while requiring ROUTIFY_DB_NAME explicitly
-    so unrelated local databases (e.g., supply_chain_db) are never targeted accidentally.
+
+def load_db_config(
+    profile: str = "commuter",
+    env: Mapping[str, str] | None = None,
+) -> DatabaseConfig:
+    """Load PostgreSQL config for an explicit identity profile strictly from environment variables.
+
+    Never falls back silently to the PostgreSQL superuser (`postgres`) or unrelated DB_NAME.
     """
-    src = os.environ if env is None else env
+    prof = (profile or "").strip().lower()
+    if prof not in VALID_PROFILES:
+        raise DatabaseConfigError(f"Unknown database profile {profile!r}; expected one of {VALID_PROFILES}.")
 
-    host = (src.get("ROUTIFY_DB_HOST") or src.get("DB_HOST") or "").strip()
-    port_raw = (src.get("ROUTIFY_DB_PORT") or src.get("DB_PORT") or "5432").strip()
+    src = os.environ if env is None else env
+    user_key, pw_key = _PROFILE_ENV_MAP[prof]
+
+    host = (src.get("ROUTIFY_DB_HOST") or "").strip()
+    port_raw = (src.get("ROUTIFY_DB_PORT") or "5432").strip()
     dbname = (src.get("ROUTIFY_DB_NAME") or "").strip()
-    user = (src.get("ROUTIFY_DB_USER") or src.get("DB_USERNAME") or "").strip()
-    password = src.get("ROUTIFY_DB_PASSWORD") if "ROUTIFY_DB_PASSWORD" in src else src.get("DB_PASSWORD")
+    user = (src.get(user_key) or "").strip()
+    password = src.get(pw_key) or ""
     timeout_raw = (src.get("ROUTIFY_DB_CONNECT_TIMEOUT") or "10").strip()
 
     missing = []
@@ -49,11 +83,19 @@ def load_db_config(env: Mapping[str, str] | None = None) -> DatabaseConfig:
     if not dbname:
         missing.append("ROUTIFY_DB_NAME")
     if not user:
-        missing.append("ROUTIFY_DB_USER")
+        missing.append(user_key)
     if not password:
-        missing.append("ROUTIFY_DB_PASSWORD")
+        missing.append(pw_key)
     if missing:
-        raise DatabaseConfigError(f"Missing required database environment variables: {', '.join(missing)}")
+        raise DatabaseConfigError(
+            f"Missing required environment variables for profile '{prof}': {', '.join(missing)}"
+        )
+
+    # Guard against accidentally pointing normal application profiles at postgres superuser
+    if prof in ("commuter", "admin", "analytics") and user.lower() == "postgres":
+        raise DatabaseConfigError(
+            f"Profile '{prof}' must not connect as the PostgreSQL 'postgres' superuser."
+        )
 
     try:
         port = int(port_raw)
@@ -75,15 +117,20 @@ def load_db_config(env: Mapping[str, str] | None = None) -> DatabaseConfig:
         dbname=dbname,
         user=user,
         password=password,
+        profile=prof,
         connect_timeout=connect_timeout,
     )
 
 
-def get_connection(config: DatabaseConfig | None = None, autocommit: bool = False) -> psycopg.Connection:
+def get_connection(
+    config: DatabaseConfig | None = None,
+    profile: str = "commuter",
+    autocommit: bool = False,
+) -> psycopg.Connection:
     """Open a PostgreSQL connection with sanitized error handling (never prints credentials)."""
-    cfg = load_db_config() if config is None else config
+    cfg = load_db_config(profile=profile) if config is None else config
     try:
-        conn = psycopg.connect(
+        return psycopg.connect(
             host=cfg.host,
             port=cfg.port,
             dbname=cfg.dbname,
@@ -92,17 +139,21 @@ def get_connection(config: DatabaseConfig | None = None, autocommit: bool = Fals
             connect_timeout=cfg.connect_timeout,
             autocommit=autocommit,
         )
-        return conn
     except psycopg.Error as exc:
         raise DatabaseConnectionError(
-            f"Unable to connect to PostgreSQL database '{cfg.dbname}' at {cfg.host}:{cfg.port} as '{cfg.user}'."
+            f"Unable to connect to PostgreSQL database '{cfg.dbname}' at {cfg.host}:{cfg.port} "
+            f"using profile '{cfg.profile}' as '{cfg.user}'."
         ) from exc
 
 
 @contextmanager
-def managed_connection(config: DatabaseConfig | None = None, autocommit: bool = False) -> Iterator[psycopg.Connection]:
+def managed_connection(
+    config: DatabaseConfig | None = None,
+    profile: str = "commuter",
+    autocommit: bool = False,
+) -> Iterator[psycopg.Connection]:
     """Yield a PostgreSQL connection and guarantee closure on exit."""
-    conn = get_connection(config=config, autocommit=autocommit)
+    conn = get_connection(config=config, profile=profile, autocommit=autocommit)
     try:
         yield conn
     finally:
@@ -118,3 +169,15 @@ def transaction(conn: psycopg.Connection) -> Iterator[psycopg.Connection]:
     except Exception:
         conn.rollback()
         raise
+
+
+def set_session_user_context(conn: psycopg.Connection, user_id: int) -> None:
+    """Bind authenticated user ID strictly for the current transaction (is_local=true).
+
+    Safe for pooled/reused connections because PostgreSQL clears the setting on COMMIT/ROLLBACK.
+    Caller must supply ONLY the server-verified authenticated user ID, never client input.
+    """
+    if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id <= 0:
+        raise ValueError("Authenticated user_id must be a positive integer.")
+    with conn.cursor() as cur:
+        cur.execute("SELECT set_config('routify.current_user_id', %s, true)", (str(user_id),))

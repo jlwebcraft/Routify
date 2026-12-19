@@ -17,7 +17,7 @@ from typing import Any
 
 import psycopg
 
-from routify.db.connection import managed_connection, transaction
+from routify.db.connection import load_db_config, load_dotenv_file, managed_connection, transaction
 
 
 def _parse_iso_date(val: str) -> date | None:
@@ -507,28 +507,25 @@ def load_processed_data(conn: psycopg.Connection, root: Path, include_all_brts_c
                 ))
                 summary["metro_fare_rules"] += 1
 
-            # Temporarily suppress bulk-load trigger spam inside this initial load only?
-            # No: keep triggers intact OR disable/re-enable cleanly? Better: keep triggers ON
-            # for full auditability when count is manageable; for 108k fare rules we still use
-            # parameterized executemany safely. Let's inspect timing during real run!
+            # Atomic transactional DDL: PostgreSQL rolls back DISABLE TRIGGER automatically
+            # if any statement inside this transaction fails — audit_fare_rules can never
+            # stay disabled after a failed bulk fare load.
             cur.execute("ALTER TABLE FareRules DISABLE TRIGGER audit_fare_rules")
-            try:
-                cur.executemany(
-                    """
-                    INSERT INTO FareRules (
-                        fare_rule_id, mode_id, rider_category, metric_type,
-                        from_zone, to_zone, min_value, max_value,
-                        base_fare_inr, smart_card_discount_pct,
-                        effective_from, effective_to, review_status,
-                        data_origin, source_record_id
-                    )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    ON CONFLICT (fare_rule_id) DO NOTHING
-                    """,
-                    fare_rows,
+            cur.executemany(
+                """
+                INSERT INTO FareRules (
+                    fare_rule_id, mode_id, rider_category, metric_type,
+                    from_zone, to_zone, min_value, max_value,
+                    base_fare_inr, smart_card_discount_pct,
+                    effective_from, effective_to, review_status,
+                    data_origin, source_record_id
                 )
-            finally:
-                cur.execute("ALTER TABLE FareRules ENABLE TRIGGER audit_fare_rules")
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (fare_rule_id) DO NOTHING
+                """,
+                fare_rows,
+            )
+            cur.execute("ALTER TABLE FareRules ENABLE TRIGGER audit_fare_rules")
             summary["fare_rules"] = len(fare_rows)
 
             # Log single summary provenance entry for bulk fare-rule ingestion
@@ -556,7 +553,10 @@ def load_processed_data(conn: psycopg.Connection, root: Path, include_all_brts_c
 
 def main() -> int:
     root = Path(__file__).resolve().parents[3]
-    with managed_connection() as conn:
+    load_dotenv_file(root / ".env")
+    # Bulk ingestion explicitly requires the local DBA/ingestion profile (never commuter/analytics)
+    dba_cfg = load_db_config(profile="dba")
+    with managed_connection(config=dba_cfg) as conn:
         result = load_processed_data(conn, root)
     print("PHASE 3 LOADER COMPLETE:", result)
     return 0

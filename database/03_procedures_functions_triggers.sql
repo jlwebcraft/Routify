@@ -26,13 +26,28 @@ CREATE OR REPLACE PROCEDURE sp_record_journey_with_segments(
     INOUT p_journey_id                  BIGINT DEFAULT NULL
 )
 LANGUAGE plpgsql
+SECURITY INVOKER
 AS $$
 DECLARE
-    v_seg       JSONB;
-    v_idx       INTEGER := 0;
-    v_seg_type  VARCHAR(16);
-    v_route_id  VARCHAR(48);
+    v_auth_user_id  BIGINT;
+    v_effective_uid BIGINT;
+    v_seg           JSONB;
+    v_idx           INTEGER := 0;
+    v_seg_type      VARCHAR(16);
+    v_route_id      VARCHAR(48);
 BEGIN
+    v_auth_user_id := fn_current_app_user_id();
+    IF v_auth_user_id IS NULL THEN
+        RAISE EXCEPTION 'UNAUTHENTICATED: Session identity routify.current_user_id is required'
+            USING ERRCODE = '28000';
+    END IF;
+    IF p_user_id IS NOT NULL AND p_user_id <> v_auth_user_id THEN
+        RAISE EXCEPTION 'UNAUTHORIZED_USER_IMPERSONATION: Cannot record journey for user % as authenticated user %',
+            p_user_id, v_auth_user_id
+            USING ERRCODE = '42501';
+    END IF;
+    v_effective_uid := v_auth_user_id;
+
     IF p_segments IS NULL OR jsonb_typeof(p_segments) <> 'array' OR jsonb_array_length(p_segments) = 0 THEN
         RAISE EXCEPTION 'INVALID_SEGMENTS: At least one journey segment JSON object is required';
     END IF;
@@ -64,7 +79,7 @@ BEGIN
         stability_basis
     )
     VALUES (
-        p_user_id,
+        v_effective_uid,
         p_origin_stop_id,
         p_destination_stop_id,
         p_period_type,
@@ -139,10 +154,26 @@ CREATE OR REPLACE PROCEDURE sp_save_favourite_route(
     INOUT p_favourite_id        BIGINT DEFAULT NULL
 )
 LANGUAGE plpgsql
+SECURITY INVOKER
 AS $$
+DECLARE
+    v_auth_user_id  BIGINT;
+    v_effective_uid BIGINT;
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM Users WHERE user_id = p_user_id AND is_active = TRUE) THEN
-        RAISE EXCEPTION 'INVALID_USER: Active user % does not exist', p_user_id;
+    v_auth_user_id := fn_current_app_user_id();
+    IF v_auth_user_id IS NULL THEN
+        RAISE EXCEPTION 'UNAUTHENTICATED: Session identity routify.current_user_id is required'
+            USING ERRCODE = '28000';
+    END IF;
+    IF p_user_id IS NOT NULL AND p_user_id <> v_auth_user_id THEN
+        RAISE EXCEPTION 'UNAUTHORIZED_USER_IMPERSONATION: Cannot save favourite for user % as authenticated user %',
+            p_user_id, v_auth_user_id
+            USING ERRCODE = '42501';
+    END IF;
+    v_effective_uid := v_auth_user_id;
+
+    IF NOT EXISTS (SELECT 1 FROM Users WHERE user_id = v_effective_uid AND is_active = TRUE) THEN
+        RAISE EXCEPTION 'INVALID_USER: Active user % does not exist', v_effective_uid;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM TransportStops WHERE stop_id = p_origin_stop_id) THEN
         RAISE EXCEPTION 'INVALID_ORIGIN_STOP: Stop % does not exist', p_origin_stop_id;
@@ -163,7 +194,7 @@ BEGIN
             label_name
         )
         VALUES (
-            p_user_id,
+            v_effective_uid,
             p_route_id,
             p_origin_stop_id,
             p_destination_stop_id,
@@ -173,7 +204,7 @@ BEGIN
     EXCEPTION
         WHEN unique_violation THEN
             RAISE EXCEPTION 'DUPLICATE_FAVOURITE: Favourite "%" already saved for user % and this OD pair',
-                TRIM(p_label_name), p_user_id;
+                TRIM(p_label_name), v_effective_uid;
     END;
 END;
 $$;
