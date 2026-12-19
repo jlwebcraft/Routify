@@ -1,5 +1,6 @@
 """Manual Python data structures package for Routify (zero built-in shortcut wrappers)."""
 from routify.dsa.avl_tree import AVLTree
+from routify.dsa.circular_linked_list import CircularLinkedList
 from routify.dsa.circular_queue import CircularQueue
 from routify.dsa.doubly_linked_list import DoublyLinkedList
 from routify.dsa.hash_table import HashTable
@@ -20,4 +21,5 @@ __all__ = [
     "CircularQueue",
     "SinglyLinkedList",
     "DoublyLinkedList",
+    "CircularLinkedList",
 ]

@@ -207,7 +207,7 @@ All `P04-T01` through `P04-T07` verified complete on `main` (Checkpoints A–F: 
 - [x] `P05-T07`: Implement `CircularQueue` (`src/routify/dsa/circular_queue.py`) — Educational fixed-capacity ring-buffer demonstration (enqueue/dequeue/wrap-around visualizer) + unit tests.
 - [x] `P05-T08`: Implement `SinglyLinkedList` (`src/routify/dsa/singly_linked_list.py`) — Educational linear node-chain demonstration (insert, delete, reverse, search) + unit tests.
 - [x] `P05-T09`: Implement `DoublyLinkedList` (`src/routify/dsa/doubly_linked_list.py`) — Educational bidirectional traversal demonstration + unit tests.
-- [ ] `P05-T10`: Implement `CircularLinkedList` (`src/routify/dsa/circular_linked_list.py`) — Educational cyclic node-ring traversal demonstration + unit tests (without falsely assuming BRTS routes are circular).
+- [x] `P05-T10`: Implement `CircularLinkedList` (`src/routify/dsa/circular_linked_list.py`) — Educational cyclic node-ring traversal demonstration + unit tests (without falsely assuming BRTS routes are circular).
 - [ ] `P05-T11`: Implement `BinarySearchTree` (`src/routify/dsa/bst.py`) — Educational unbalanced BST vs. `AVLTree` height/traversal demonstration + unit tests.
 
 ### Algorithms, Documentation & Verification
