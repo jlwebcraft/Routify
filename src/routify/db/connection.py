@@ -14,12 +14,13 @@ from typing import Iterator, Mapping
 
 import psycopg
 
-VALID_PROFILES = ("commuter", "admin", "analytics", "dba")
+VALID_PROFILES = ("commuter", "admin", "analytics", "nonce_consumer", "dba")
 
 _PROFILE_ENV_MAP = {
     "commuter": ("ROUTIFY_COMMUTER_DB_USER", "ROUTIFY_COMMUTER_DB_PASSWORD"),
     "admin": ("ROUTIFY_ADMIN_DB_USER", "ROUTIFY_ADMIN_DB_PASSWORD"),
     "analytics": ("ROUTIFY_ANALYTICS_DB_USER", "ROUTIFY_ANALYTICS_DB_PASSWORD"),
+    "nonce_consumer": ("ROUTIFY_NONCE_CONSUMER_DB_USER", "ROUTIFY_NONCE_CONSUMER_DB_PASSWORD"),
     "dba": ("ROUTIFY_DBA_DB_USER", "ROUTIFY_DBA_DB_PASSWORD"),
 }
 
@@ -103,7 +104,7 @@ def load_db_config(
             f"Missing required environment variables for profile '{prof}': {', '.join(missing)}"
         )
 
-    if prof in ("commuter", "admin", "analytics") and user.lower() == "postgres":
+    if prof in ("commuter", "admin", "analytics", "nonce_consumer") and user.lower() == "postgres":
         raise DatabaseConfigError(
             f"Profile '{prof}' must not connect as the PostgreSQL 'postgres' superuser."
         )
@@ -221,40 +222,36 @@ def sign_identity_assertion(
     return f"{payload}:{sig_hex}"
 
 
-def _resolve_consume_config(conn: psycopg.Connection, config: DatabaseConfig | None = None) -> DatabaseConfig:
-    """Resolve matching least-privilege DB config for autocommit nonce consumption."""
-    if config is not None:
-        return config
-    conn_user = (conn.info.user or "").strip()
-    for prof in ("commuter", "admin", "dba"):
-        user_key, _ = _PROFILE_ENV_MAP[prof]
-        if (os.environ.get(user_key) or "").strip() == conn_user:
-            return load_db_config(profile=prof)
-    raise IdentityAssertionError(
-        "Unable to resolve matching database profile for atomic nonce consumption; pass config= explicitly."
-    )
-
-
 def bind_signed_identity_assertion(
     conn: psycopg.Connection,
     assertion: str,
     *,
-    config: DatabaseConfig | None = None,
+    consumer_config: DatabaseConfig | None = None,
 ) -> int:
-    """Atomically consume and bind a signed HMAC-SHA256 assertion to the current transaction.
+    """Consume a signed HMAC-SHA256 assertion via the trusted nonce consumer and bind it.
 
     1. Reads target (pg_backend_pid(), pg_current_xact_id()) on `conn`.
-    2. Consumes the assertion nonce permanently on a short-lived autocommit connection
-       using the same least-privilege login identity (so ROLLBACK on `conn` cannot allow replay).
-    3. Binds the assertion transaction-locally on `conn` via fn_bind_identity_assertion().
+    2. Fails closed unless the dedicated `nonce_consumer` identity configuration is present
+       (never falls back to commuter, admin, or dba connections).
+    3. Consumes the nonce permanently on an autocommit `routify_nonce_consumer` connection
+       calling public.fn_consume_identity_assertion().
+    4. Calls public.fn_bind_identity_assertion() on `conn`, which performs a read-only check
+       against the pre-consumed nonce row and binds the GUC transaction-locally.
 
     Refuses raw integer user IDs and raises IdentityAssertionError on forged, malformed,
-    expired, or replayed assertions without leaking secret key material.
+    expired, unconsumed, or replayed assertions without leaking secret key material.
     """
     if not isinstance(assertion, str) or not assertion.strip():
         raise IdentityAssertionError("A non-empty backend-signed identity assertion string is required.")
     clean_assertion = assertion.strip()
-    consume_cfg = _resolve_consume_config(conn, config=config)
+
+    try:
+        consume_cfg = load_db_config(profile="nonce_consumer") if consumer_config is None else consumer_config
+    except DatabaseConfigError as exc:
+        raise IdentityAssertionError("Trusted nonce consumer configuration is missing or invalid.") from exc
+
+    if consume_cfg.user.lower() == "postgres" or consume_cfg.profile != "nonce_consumer":
+        raise IdentityAssertionError("Nonce consumption requires the dedicated non-superuser 'nonce_consumer' profile.")
 
     try:
         with conn.cursor() as cur:
@@ -263,7 +260,7 @@ def bind_signed_identity_assertion(
     except psycopg.Error as exc:
         raise IdentityAssertionError("Unable to obtain current transaction binding context.") from exc
 
-    # Commit nonce consumption independently so ROLLBACK on `conn` never permits replay.
+    # Commit nonce consumption independently via dedicated minimal-privilege identity
     try:
         with managed_connection(config=consume_cfg, autocommit=True) as consume_conn:
             with consume_conn.cursor() as ccur:
@@ -273,7 +270,7 @@ def bind_signed_identity_assertion(
                 )
                 ccur.fetchone()
     except psycopg.Error as exc:
-        raise IdentityAssertionError("PostgreSQL rejected or already consumed the identity assertion.") from exc
+        raise IdentityAssertionError("Trusted nonce consumer rejected or already consumed the identity assertion.") from exc
 
     try:
         with conn.cursor() as cur:

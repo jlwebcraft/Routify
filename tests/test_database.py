@@ -40,6 +40,7 @@ class TestDatabaseLive(unittest.TestCase):
         cls.commuter_cfg = load_db_config(profile="commuter")
         cls.admin_cfg = load_db_config(profile="admin")
         cls.analytics_cfg = load_db_config(profile="analytics")
+        cls.consumer_cfg = load_db_config(profile="nonce_consumer")
         cls.dba_cfg = load_db_config(profile="dba")
 
     # 1. Connection & profile guard tests
@@ -575,7 +576,70 @@ class TestDatabaseLive(unittest.TestCase):
             t2.join(timeout=10)
             self.assertEqual(sorted(outcomes), ["OK", "REJECTED"], f"Unexpected race outcomes: {outcomes}")
 
-            # Confirm direct SQL caller also gets 28000 on replay (using already-consumed a_commit)
+            # (4, 5, 6, 8) Direct SQL fn_bind_identity_assertion on fresh UNCONSUMED assertion MUST fail (28000)
+            # and MUST NOT insert any row into routify_internal.consumed_identity_nonces.
+            direct_fresh = sign_identity_assertion(uid_a, ttl_seconds=300)
+            direct_nonce = direct_fresh.split(":")[5]
+            with managed_connection(self.commuter_cfg) as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SAVEPOINT sp_dir_bind")
+                    with self.assertRaises(psycopg.errors.InvalidAuthorizationSpecification) as ctx_db:
+                        cur.execute("SELECT public.fn_bind_identity_assertion(%s)", (direct_fresh,))
+                    self.assertEqual(ctx_db.exception.sqlstate, "28000")
+                    self.assertIn("ASSERTION_NOT_CONSUMED", str(ctx_db.exception))
+                    cur.execute("ROLLBACK TO SAVEPOINT sp_dir_bind")
+
+                    # Commuter CANNOT invoke trusted fn_consume_identity_assertion (42501)
+                    cur.execute("SAVEPOINT sp_no_consume_c")
+                    with self.assertRaises(psycopg.errors.InsufficientPrivilege) as ctx_cc:
+                        cur.execute("SELECT public.fn_consume_identity_assertion(%s, pg_backend_pid(), pg_current_xact_id()::TEXT)", (direct_fresh,))
+                    self.assertEqual(ctx_cc.exception.sqlstate, "42501")
+                    cur.execute("ROLLBACK TO SAVEPOINT sp_no_consume_c")
+                conn.rollback()
+
+            # Confirm zero nonce row was created by direct SQL attempts
+            with managed_connection(self.dba_cfg) as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT COUNT(*) FROM routify_internal.consumed_identity_nonces WHERE nonce = %s", (direct_nonce,))
+                    self.assertEqual(cur.fetchone()[0], 0)
+
+            # (7) Admin CANNOT invoke trusted fn_consume_identity_assertion (42501)
+            with managed_connection(self.admin_cfg) as conn:
+                with conn.cursor() as cur:
+                    with self.assertRaises(psycopg.errors.InsufficientPrivilege) as ctx_ca:
+                        cur.execute("SELECT public.fn_consume_identity_assertion(%s, pg_backend_pid(), pg_current_xact_id()::TEXT)", (direct_fresh,))
+                    self.assertEqual(ctx_ca.exception.sqlstate, "42501")
+                conn.rollback()
+
+            # Trusted nonce consumer login itself holds ZERO table or bind privileges (42501)
+            with managed_connection(self.consumer_cfg) as conn:
+                with conn.cursor() as cur:
+                    for forbidden in (
+                        "SELECT * FROM Users LIMIT 1",
+                        "SELECT * FROM TransportRoutes LIMIT 1",
+                        "SELECT * FROM routify_internal.identity_signing_keys",
+                        "SELECT * FROM routify_internal.consumed_identity_nonces",
+                        "SELECT public.fn_bind_identity_assertion('x')",
+                    ):
+                        cur.execute("SAVEPOINT sp_nc_deny")
+                        with self.assertRaises(psycopg.errors.InsufficientPrivilege) as ctx_nc:
+                            cur.execute(forbidden)
+                        self.assertEqual(ctx_nc.exception.sqlstate, "42501", forbidden)
+                        cur.execute("ROLLBACK TO SAVEPOINT sp_nc_deny")
+                conn.rollback()
+
+            # Fail-closed check: bind_signed_identity_assertion rejects non-nonce_consumer config
+            with managed_connection(self.commuter_cfg) as conn:
+                with self.assertRaises(IdentityAssertionError):
+                    bind_signed_identity_assertion(conn, direct_fresh, consumer_config=self.commuter_cfg)
+                conn.rollback()
+
+            # Confirm direct_fresh was still usable once via the real trusted Python helper
+            with managed_connection(self.commuter_cfg) as conn:
+                self.assertEqual(bind_signed_identity_assertion(conn, direct_fresh), uid_a)
+                conn.rollback()
+
+            # Confirm direct SQL caller gets 28000 on already-consumed a_commit replay
             with managed_connection(self.commuter_cfg) as conn:
                 with conn.cursor() as cur:
                     with self.assertRaises(psycopg.errors.InvalidAuthorizationSpecification) as ctx_r:
