@@ -90,7 +90,76 @@ class TestAVLTreeBasicAndRotations(unittest.TestCase):
         with self.assertRaises(TypeError):
             t.insert("ten", "str")
         self.assertEqual(t.size(), 1)
+        self.assertEqual(t.search(10), "int")
         _validate_avl_invariants(self, t)
+
+    def test_incomparable_nan_and_partial_order_keys_rejected(self):
+        # 1-3, 5: NaN vs ordinary numeric key must NOT overwrite, match, or delete existing node
+        t_num: AVLTree[float, str] = AVLTree()
+        t_num.insert(10.0, "ten")
+        t_num.insert(5.0, "five")
+        t_num.insert(15.0, "fifteen")
+        snapshot = t_num.in_order_traversal()
+        nan = float("nan")
+
+        with self.assertRaises(TypeError):
+            t_num.insert(nan, "should-not-overwrite")
+        self.assertEqual(t_num.size(), 3)
+        self.assertEqual(t_num.in_order_traversal(), snapshot)
+        _validate_avl_invariants(self, t_num)
+
+        with self.assertRaises(TypeError):
+            t_num.search(nan)
+        with self.assertRaises(TypeError):
+            t_num.contains(nan)
+        _validate_avl_invariants(self, t_num)
+
+        with self.assertRaises(TypeError):
+            t_num.delete(nan)
+        self.assertEqual(t_num.size(), 3)
+        self.assertEqual(t_num.in_order_traversal(), snapshot)
+        _validate_avl_invariants(self, t_num)
+
+        # 6: Genuine equal duplicate key still updates cleanly
+        t_num.insert(10.0, "TEN-UPDATED")
+        self.assertEqual(t_num.size(), 3)
+        self.assertEqual(t_num.search(10.0), "TEN-UPDATED")
+        _validate_avl_invariants(self, t_num)
+
+        # 4: Custom partially ordered objects where <, >, and == are all False
+        class _PartialKey:
+            def __init__(self, tag: str) -> None:
+                self.tag = tag
+
+            def __lt__(self, other: object) -> bool:
+                return False
+
+            def __gt__(self, other: object) -> bool:
+                return False
+
+            def __eq__(self, other: object) -> bool:
+                return False
+
+        k1 = _PartialKey("a")
+        k2 = _PartialKey("b")
+        t_part: AVLTree[_PartialKey, str] = AVLTree()
+        t_part.insert(k1, "first")
+
+        with self.assertRaises(TypeError):
+            t_part.insert(k2, "second")
+        self.assertEqual(t_part.size(), 1)
+        self.assertIs(t_part._root.key, k1)
+        self.assertEqual(t_part._root.value, "first")
+        _validate_avl_invariants(self, t_part)
+
+        with self.assertRaises(TypeError):
+            t_part.search(k2)
+        with self.assertRaises(TypeError):
+            t_part.contains(k2)
+        with self.assertRaises(TypeError):
+            t_part.delete(k2)
+        self.assertEqual(t_part.size(), 1)
+        _validate_avl_invariants(self, t_part)
 
     def test_ll_rotation(self):
         t: AVLTree[int, int] = AVLTree()

@@ -149,9 +149,11 @@ class AVLTree[K, V]:
         elif key > node.key:  # type: ignore[operator]
             child, inserted = self._insert_node(node.right, key, value)
             node.right = child
-        else:
+        elif key == node.key:
             node.value = value
             return node, False
+        else:
+            raise TypeError(f"Keys {key!r} and {node.key!r} are not mutually orderable.")
 
         return self._rebalance(node), inserted
 
@@ -167,7 +169,7 @@ class AVLTree[K, V]:
             node.left, deleted = self._delete_node(node.left, key)
         elif key > node.key:  # type: ignore[operator]
             node.right, deleted = self._delete_node(node.right, key)
-        else:
+        elif key == node.key:
             deleted = True
             if node.left is None:
                 return node.right, True
@@ -178,6 +180,8 @@ class AVLTree[K, V]:
             node.key = successor.key
             node.value = successor.value
             node.right, _ = self._delete_node(node.right, successor.key)
+        else:
+            raise TypeError(f"Keys {key!r} and {node.key!r} are not mutually orderable.")
 
         if not deleted:
             return node, False
@@ -190,8 +194,10 @@ class AVLTree[K, V]:
                 current = current.left
             elif key > current.key:  # type: ignore[operator]
                 current = current.right
-            else:
+            elif key == current.key:
                 return current
+            else:
+                raise TypeError(f"Keys {key!r} and {current.key!r} are not mutually orderable.")
         return None
 
     def insert(self, key: K, value: V) -> None:
