@@ -376,6 +376,63 @@ class TestWalkingEdgesAndValidation(unittest.TestCase):
         with self.assertRaises(ValidationError):
             g.add_transit_edge(bad_mode_edge)
 
+    def test_from_mapping_strict_is_estimated_boolean_validation(self):
+        base = {
+            "route_id": "R1",
+            "direction": "UP",
+            "stop_sequence": 1,
+            "stop_id": "S1",
+            "cumulative_distance_km": None,
+            "scheduled_segment_minutes": None,
+        }
+        # Valid: True, False, and missing key (defaults to False)
+        self.assertIs(RouteStopRecord.from_mapping({**base, "is_estimated": True}).is_estimated, True)
+        self.assertIs(RouteStopRecord.from_mapping({**base, "is_estimated": False}).is_estimated, False)
+        self.assertIs(RouteStopRecord.from_mapping(dict(base)).is_estimated, False)
+
+        # Invalid explicit values must raise ValidationError (no bool() coercion)
+        for bad_flag in ("false", "true", 0, 1, None):
+            with self.assertRaises(ValidationError, msg=f"Should reject {bad_flag!r}"):
+                RouteStopRecord.from_mapping({**base, "is_estimated": bad_flag})
+
+    def test_graph_stats_mappings_are_genuinely_immutable(self):
+        s1 = _stop("S1", "S1", "AMTS")
+        s2 = _stop("S2", "S2", "AMTS")
+        r1 = _route("R1", "OP_AMTS", "AMTS", "S1", "S2")
+        g = TransitGraph.build(
+            stops=[s1, s2],
+            routes=[r1],
+            route_stops=[
+                RouteStopRecord("R1", "UP", 1, "S1", None, Decimal("0")),
+                RouteStopRecord("R1", "UP", 2, "S2", None, Decimal("2")),
+            ],
+        )
+        stats_a = g.stats()
+        stats_b = g.stats()
+
+        # Readable mapping access and accurate counts preserved
+        self.assertEqual(stats_a.nodes_by_mode["AMTS"], 2)
+        self.assertEqual(stats_a.transit_edges_by_mode["AMTS"], 1)
+
+        # Mutation attempts must raise TypeError
+        with self.assertRaises(TypeError):
+            stats_a.nodes_by_mode["AMTS"] = 999  # type: ignore[index]
+        with self.assertRaises(TypeError):
+            stats_a.transit_edges_by_mode["AMTS"] = 999  # type: ignore[index]
+
+        # Caller-supplied dict mutation cannot affect GraphStats either
+        raw_nodes = {"AMTS": 1, "BRTS": 0, "METRO": 0}
+        raw_edges = {"AMTS": 0, "BRTS": 0, "METRO": 0}
+        custom = GraphStats(1, 0, 0, 0, 0, 0, 0, 0, 0, raw_nodes, raw_edges)
+        raw_nodes["AMTS"] = 42
+        raw_edges["AMTS"] = 99
+        self.assertEqual(custom.nodes_by_mode["AMTS"], 1)
+        self.assertEqual(custom.transit_edges_by_mode["AMTS"], 0)
+
+        # Separate stats() calls return independent read-only proxies with identical values
+        self.assertIsNot(stats_a.nodes_by_mode, stats_b.nodes_by_mode)
+        self.assertEqual(dict(stats_a.nodes_by_mode), dict(stats_b.nodes_by_mode))
+
 
 if __name__ == "__main__":
     unittest.main()

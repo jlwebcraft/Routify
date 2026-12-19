@@ -31,6 +31,7 @@ import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
+from types import MappingProxyType
 
 from routify.dsa import HashTable
 from routify.exceptions import DuplicateEntityError, EntityNotFoundError, ValidationError
@@ -115,9 +116,7 @@ class RouteStopRecord:
             stop_id=row["stop_id"],  # type: ignore[arg-type]
             cumulative_distance_km=row.get("cumulative_distance_km"),  # type: ignore[arg-type]
             scheduled_segment_minutes=row.get("scheduled_segment_minutes"),  # type: ignore[arg-type]
-            is_estimated=bool(row.get("is_estimated", False))
-            if not isinstance(row.get("is_estimated", False), bool)
-            else row.get("is_estimated", False),  # type: ignore[arg-type]
+            is_estimated=row["is_estimated"] if "is_estimated" in row else False,  # type: ignore[arg-type]
         )
 
 
@@ -303,8 +302,14 @@ class GraphStats:
     inferred_reverse_walk_edge_count: int
     fallback_walk_edge_count: int
     stops_without_coordinates: int
-    nodes_by_mode: dict[str, int]
-    transit_edges_by_mode: dict[str, int]
+    nodes_by_mode: Mapping[str, int]
+    transit_edges_by_mode: Mapping[str, int]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "nodes_by_mode", MappingProxyType(dict(self.nodes_by_mode)))
+        object.__setattr__(
+            self, "transit_edges_by_mode", MappingProxyType(dict(self.transit_edges_by_mode))
+        )
 
 
 def _derive_segment_metrics(
