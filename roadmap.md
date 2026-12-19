@@ -208,7 +208,7 @@ All `P04-T01` through `P04-T07` verified complete on `main` (Checkpoints A–F: 
 - [x] `P05-T08`: Implement `SinglyLinkedList` (`src/routify/dsa/singly_linked_list.py`) — Educational linear node-chain demonstration (insert, delete, reverse, search) + unit tests.
 - [x] `P05-T09`: Implement `DoublyLinkedList` (`src/routify/dsa/doubly_linked_list.py`) — Educational bidirectional traversal demonstration + unit tests.
 - [x] `P05-T10`: Implement `CircularLinkedList` (`src/routify/dsa/circular_linked_list.py`) — Educational cyclic node-ring traversal demonstration + unit tests (without falsely assuming BRTS routes are circular).
-- [ ] `P05-T11`: Implement `BinarySearchTree` (`src/routify/dsa/bst.py`) — Educational unbalanced BST vs. `AVLTree` height/traversal demonstration + unit tests.
+- [x] `P05-T11`: Implement `BinarySearchTree` (`src/routify/dsa/bst.py`) — Educational unbalanced BST vs. `AVLTree` height/traversal demonstration + unit tests.
 
 ### Algorithms, Documentation & Verification
 - [ ] `P05-T12`: Implement custom searching & sorting algorithms (`binary_search`, `merge_sort`, `quick_sort`) in `src/routify/dsa/algorithms.py` and document **implementation, operations, time complexity, space complexity, unit tests, and engine application vs. educational demo** for every structure in `docs/DSA_COMPLEXITY_ANALYSIS.md`.
