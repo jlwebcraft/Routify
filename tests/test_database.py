@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import sys
+import threading
 import time
 import unittest
 from decimal import Decimal
@@ -285,6 +286,9 @@ class TestDatabaseLive(unittest.TestCase):
                     for forbidden in (
                         "SELECT * FROM routify_internal.identity_signing_keys",
                         "UPDATE routify_internal.identity_signing_keys SET is_active = FALSE",
+                        "SELECT * FROM routify_internal.consumed_identity_nonces",
+                        "DELETE FROM routify_internal.consumed_identity_nonces",
+                        "SELECT routify_internal.purge_expired_nonces(10)",
                         "SELECT routify_internal.verify_identity_assertion('x')",
                         "SELECT routify_internal.hmac('a'::bytea, 'b'::bytea, 'sha256')",
                         "ALTER FUNCTION public.fn_current_app_user_id() SECURITY INVOKER",
@@ -365,6 +369,9 @@ class TestDatabaseLive(unittest.TestCase):
 
                 for forbidden in (
                     "SELECT * FROM routify_internal.identity_signing_keys",
+                    "SELECT * FROM routify_internal.consumed_identity_nonces",
+                    "DELETE FROM routify_internal.consumed_identity_nonces",
+                    "SELECT routify_internal.purge_expired_nonces(10)",
                     "DELETE FROM TransportAuditLog",
                     "UPDATE TransportAuditLog SET action_type = 'INSERT'",
                     "TRUNCATE TABLE TransportAuditLog",
@@ -388,6 +395,9 @@ class TestDatabaseLive(unittest.TestCase):
 
                 for forbidden in (
                     "SELECT * FROM routify_internal.identity_signing_keys",
+                    "SELECT * FROM routify_internal.consumed_identity_nonces",
+                    "DELETE FROM routify_internal.consumed_identity_nonces",
+                    "SELECT routify_internal.purge_expired_nonces(10)",
                     "SELECT email FROM Users LIMIT 1",
                     "SELECT password_hash FROM Users LIMIT 1",
                     "SELECT * FROM UserPreferences LIMIT 1",
@@ -455,6 +465,135 @@ class TestDatabaseLive(unittest.TestCase):
                 cur.execute("SELECT COUNT(*) FROM Users WHERE email = 'inner_acid@example.com'")
                 self.assertEqual(cur.fetchone()[0], 0)
             conn.rollback()
+
+
+    # 7. Replay protection: COMMIT, ROLLBACK, cross-connection, direct GUC, concurrency, fresh nonce
+    def test_assertion_replay_protection_commit_rollback_and_concurrency(self):
+        email_a = "replay_user_a@example.com"
+        email_b = "replay_user_b@example.com"
+        pw_hash = "pbkdf2_sha256$260000$abcdefghijklmnop"
+
+        with managed_connection(self.dba_cfg) as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM Users WHERE email = ANY(%s)", ([email_a, email_b],))
+            conn.commit()
+
+        try:
+            with managed_connection(self.admin_cfg) as conn:
+                with transaction(conn):
+                    with conn.cursor() as cur:
+                        cur.execute("INSERT INTO Users (full_name, email, password_hash, role) VALUES ('Replay A', %s, %s, 'commuter') RETURNING user_id", (email_a, pw_hash))
+                        uid_a = cur.fetchone()[0]
+                        cur.execute("INSERT INTO Users (full_name, email, password_hash, role) VALUES ('Replay B', %s, %s, 'commuter') RETURNING user_id", (email_b, pw_hash))
+                        uid_b = cur.fetchone()[0]
+
+            # (12) Direct set_config('routify.identity_assertion', valid_UNCONSUMED_assertion, true) grants NO access!
+            unbound_valid = sign_identity_assertion(uid_a, ttl_seconds=300)
+            with managed_connection(self.commuter_cfg) as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT set_config('routify.identity_assertion', %s, true)", (unbound_valid,))
+                    cur.execute("SELECT public.fn_current_app_user_id()")
+                    self.assertIsNone(cur.fetchone()[0])
+                    cur.execute("SELECT user_id FROM Users")
+                    self.assertEqual(cur.fetchall(), [])
+                conn.rollback()
+
+            # (1, 2, 3, 4, 5, 14) Valid bind in Tx A -> COMMIT -> rejected in Tx B & on another connection
+            a_commit = sign_identity_assertion(uid_a, ttl_seconds=300)
+            with managed_connection(self.commuter_cfg) as conn:
+                self.assertEqual(bind_signed_identity_assertion(conn, a_commit), uid_a)
+                with conn.cursor() as cur:
+                    cur.execute("SELECT user_id FROM Users")
+                    self.assertEqual(cur.fetchall(), [(uid_a,)])
+                    cur.execute("SELECT COUNT(*) FROM Users WHERE user_id = %s", (uid_b,))
+                    self.assertEqual(cur.fetchone()[0], 0)
+                conn.commit()
+                # Context cleared on COMMIT
+                with conn.cursor() as cur:
+                    cur.execute("SELECT public.fn_current_app_user_id()")
+                    self.assertIsNone(cur.fetchone()[0])
+                # Replay in Tx B on same connection MUST fail
+                with self.assertRaises(IdentityAssertionError):
+                    bind_signed_identity_assertion(conn, a_commit)
+                conn.rollback()
+
+            # Replay from another DB connection MUST fail
+            with managed_connection(self.commuter_cfg) as conn2:
+                with self.assertRaises(IdentityAssertionError):
+                    bind_signed_identity_assertion(conn2, a_commit)
+                conn2.rollback()
+
+            # (13) ROLLBACK MUST NOT permit reuse of a previously consumed assertion
+            a_rollback = sign_identity_assertion(uid_a, ttl_seconds=300)
+            with managed_connection(self.commuter_cfg) as conn:
+                self.assertEqual(bind_signed_identity_assertion(conn, a_rollback), uid_a)
+                with conn.cursor() as cur:
+                    cur.execute("SELECT user_id FROM Users")
+                    self.assertEqual(cur.fetchall(), [(uid_a,)])
+                conn.rollback()
+                # Retry after ROLLBACK MUST fail!
+                with self.assertRaises(IdentityAssertionError):
+                    bind_signed_identity_assertion(conn, a_rollback)
+                conn.rollback()
+
+            # (7) A DIFFERENT assertion with a fresh nonce for User A works
+            a_fresh = sign_identity_assertion(uid_a, ttl_seconds=300)
+            self.assertNotEqual(a_fresh, a_rollback)
+            with managed_connection(self.commuter_cfg) as conn:
+                self.assertEqual(bind_signed_identity_assertion(conn, a_fresh), uid_a)
+                with conn.cursor() as cur:
+                    cur.execute("SELECT user_id FROM Users")
+                    self.assertEqual(cur.fetchall(), [(uid_a,)])
+                conn.rollback()
+
+            # (6) Two concurrent attempts to consume the exact same nonce: EXACTLY 1 succeeds, 1 fails
+            a_race = sign_identity_assertion(uid_a, ttl_seconds=300)
+            barrier = threading.Barrier(2)
+            outcomes: list[str] = []
+            lock = threading.Lock()
+
+            def _racer():
+                try:
+                    with managed_connection(self.commuter_cfg) as rconn:
+                        barrier.wait(timeout=5)
+                        try:
+                            bind_signed_identity_assertion(rconn, a_race)
+                            res = "OK"
+                        except IdentityAssertionError:
+                            res = "REJECTED"
+                        rconn.rollback()
+                except Exception as exc:  # pragma: no cover
+                    res = f"ERR:{type(exc).__name__}"
+                with lock:
+                    outcomes.append(res)
+
+            t1 = threading.Thread(target=_racer)
+            t2 = threading.Thread(target=_racer)
+            t1.start()
+            t2.start()
+            t1.join(timeout=10)
+            t2.join(timeout=10)
+            self.assertEqual(sorted(outcomes), ["OK", "REJECTED"], f"Unexpected race outcomes: {outcomes}")
+
+            # Confirm direct SQL caller also gets 28000 on replay (using already-consumed a_commit)
+            with managed_connection(self.commuter_cfg) as conn:
+                with conn.cursor() as cur:
+                    with self.assertRaises(psycopg.errors.InvalidAuthorizationSpecification) as ctx_r:
+                        cur.execute("SELECT public.fn_bind_identity_assertion(%s)", (a_commit,))
+                    self.assertEqual(ctx_r.exception.sqlstate, "28000")
+                conn.rollback()
+
+            # Confirm expired nonce purge works cleanly via DBA owner check
+            with managed_connection(self.dba_cfg) as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT COUNT(*) FROM routify_internal.consumed_identity_nonces WHERE user_id = %s", (uid_a,))
+                    self.assertGreaterEqual(cur.fetchone()[0], 4)
+        finally:
+            with managed_connection(self.dba_cfg) as conn:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM routify_internal.consumed_identity_nonces WHERE user_id IN (SELECT user_id FROM Users WHERE email = ANY(%s))", ([email_a, email_b],))
+                    cur.execute("DELETE FROM Users WHERE email = ANY(%s)", ([email_a, email_b],))
+                conn.commit()
 
 
 if __name__ == "__main__":

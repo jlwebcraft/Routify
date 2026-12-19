@@ -221,20 +221,67 @@ def sign_identity_assertion(
     return f"{payload}:{sig_hex}"
 
 
-def bind_signed_identity_assertion(conn: psycopg.Connection, assertion: str) -> int:
-    """Verify and bind a signed HMAC-SHA256 assertion transaction-locally inside PostgreSQL.
+def _resolve_consume_config(conn: psycopg.Connection, config: DatabaseConfig | None = None) -> DatabaseConfig:
+    """Resolve matching least-privilege DB config for autocommit nonce consumption."""
+    if config is not None:
+        return config
+    conn_user = (conn.info.user or "").strip()
+    for prof in ("commuter", "admin", "dba"):
+        user_key, _ = _PROFILE_ENV_MAP[prof]
+        if (os.environ.get(user_key) or "").strip() == conn_user:
+            return load_db_config(profile=prof)
+    raise IdentityAssertionError(
+        "Unable to resolve matching database profile for atomic nonce consumption; pass config= explicitly."
+    )
+
+
+def bind_signed_identity_assertion(
+    conn: psycopg.Connection,
+    assertion: str,
+    *,
+    config: DatabaseConfig | None = None,
+) -> int:
+    """Atomically consume and bind a signed HMAC-SHA256 assertion to the current transaction.
+
+    1. Reads target (pg_backend_pid(), pg_current_xact_id()) on `conn`.
+    2. Consumes the assertion nonce permanently on a short-lived autocommit connection
+       using the same least-privilege login identity (so ROLLBACK on `conn` cannot allow replay).
+    3. Binds the assertion transaction-locally on `conn` via fn_bind_identity_assertion().
 
     Refuses raw integer user IDs and raises IdentityAssertionError on forged, malformed,
-    or expired assertions without leaking secret key material.
+    expired, or replayed assertions without leaking secret key material.
     """
     if not isinstance(assertion, str) or not assertion.strip():
         raise IdentityAssertionError("A non-empty backend-signed identity assertion string is required.")
+    clean_assertion = assertion.strip()
+    consume_cfg = _resolve_consume_config(conn, config=config)
+
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT public.fn_bind_identity_assertion(%s)", (assertion.strip(),))
+            cur.execute("SELECT pg_backend_pid(), pg_current_xact_id()::TEXT")
+            target_pid, target_txid = cur.fetchone()
+    except psycopg.Error as exc:
+        raise IdentityAssertionError("Unable to obtain current transaction binding context.") from exc
+
+    # Commit nonce consumption independently so ROLLBACK on `conn` never permits replay.
+    try:
+        with managed_connection(config=consume_cfg, autocommit=True) as consume_conn:
+            with consume_conn.cursor() as ccur:
+                ccur.execute(
+                    "SELECT public.fn_consume_identity_assertion(%s, %s, %s)",
+                    (clean_assertion, target_pid, target_txid),
+                )
+                ccur.fetchone()
+    except psycopg.Error as exc:
+        raise IdentityAssertionError("PostgreSQL rejected or already consumed the identity assertion.") from exc
+
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT public.fn_bind_identity_assertion(%s)", (clean_assertion,))
             verified_uid = cur.fetchone()[0]
     except psycopg.Error as exc:
-        raise IdentityAssertionError("PostgreSQL rejected the identity assertion.") from exc
+        raise IdentityAssertionError("PostgreSQL rejected binding the identity assertion.") from exc
+
     if not isinstance(verified_uid, int) or verified_uid <= 0:
         raise IdentityAssertionError("PostgreSQL returned no verified identity for the assertion.")
     return verified_uid
