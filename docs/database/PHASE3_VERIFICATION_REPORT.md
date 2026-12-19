@@ -69,14 +69,21 @@ Data-quality checks verified:
   - `routify_analytics_app` → member of `routify_analytics_ro`
   - Local DBA (`postgres` in `.env` `ROUTIFY_DBA_*` only) reserved strictly for schema migrations and `src/routify/db/loader.py` bulk ingestion. Application profiles reject `postgres` explicitly.
   - All login passwords generated locally with `secrets.token_urlsafe(24)` into Git-ignored `.env` (never printed or committed).
-- **Row-Level Security (`database/05_security_rls_and_logins.sql`, `MIGRATION_05_EXIT=0`):**
-  - `ENABLE` + `FORCE ROW LEVEL SECURITY` verified active (`relrowsecurity=t`, `relforcerowsecurity=t`) across all 6 user-owned tables: `users`, `userpreferences`, `journeys`, `journeysegments`, `journeyhistory`, `favouriteroutes` (**22 explicit policies**).
+- **Row-Level Security & Cryptographically Authenticated Identity (`database/05_security_rls_and_logins.sql`, `database/06_signed_identity_auth.sql`, `MIGRATION_06_EXIT=0`):**
+  - Plain custom PostgreSQL session variables (`routify.current_user_id`) do **not** authenticate identity and are completely ignored.
+  - `ENABLE` + `FORCE ROW LEVEL SECURITY` verified active (`relrowsecurity=t`, `relforcerowsecurity=t`) across all 6 user-owned tables (`users`, `userpreferences`, `journeys`, `journeysegments`, `journeyhistory`, `favouriteroutes`; **22 explicit policies**).
+  - Dedicated non-superuser owner **`routify_auth_verifier`** (`rolsuper=f`, `rolcanlogin=f`, `rolinherit=f`, `rolbypassrls=f`) owns private schema `routify_internal`, `pgcrypto 1.4`, `routify_internal.identity_signing_keys` (active `key_id='k1'`), and `SECURITY DEFINER` verification functions (`verify_identity_assertion`, `fn_current_app_user_id`, `fn_bind_identity_assertion`) with fixed `search_path = routify_internal, pg_catalog` and constant-time hex comparison. No signing function exists inside PostgreSQL.
+  - Assertion format: `v1:<key_id>:<user_id>:<issued_at_epoch>:<expires_at_epoch>:<nonce>:<signature_hex>` (UTF-8 HMAC-SHA256 over the 6 colon-delimited fields before the signature; `ttl <= 3600s`, 30s clock-skew tolerance, zero-downtime key rotation via `key_id`).
   - `vw_user_monthly_expenditure` hardened with `security_invoker = true` and revoked from `routify_analytics_ro`.
-  - Stored procedures (`sp_record_journey_with_segments`, `sp_save_favourite_route`) enforce transaction-local `fn_current_app_user_id()`, raising `28000` (`UNAUTHENTICATED`) when unset and `42501` (`UNAUTHORIZED_USER_IMPERSONATION`) on cross-user calls.
-- **Live Login Tests Verified (`tests/test_database.py`):**
-  - Real `routify_commuter_app` login verified: catalog reads & `fn_calculate_fare` allowed; `password_hash`, cross-user reads/inserts/deletes, procedure impersonation, route/fare mutations, audit writes, `GRANT`, and `ALTER TABLE ... DISABLE TRIGGER` all denied (`42501` / `0` rows affected / `28000`).
-  - Real `routify_admin_app` login verified: transport CRUD + audit triggers work; `DELETE`/`UPDATE`/`TRUNCATE` on `TransportAuditLog` and `CREATE ROLE` denied (`42501`).
-  - Real `routify_analytics_app` login verified: `vw_route_summary` (`627/627`), `vw_multimodal_interchanges`, `vw_peak_vs_offpeak_metrics` allowed; `Users`, `password_hash`, `UserPreferences`, `FavouriteRoutes`, `TransportAuditLog`, `vw_user_monthly_expenditure`, and mutations denied (`42501`).
+  - Stored procedures (`sp_record_journey_with_segments`, `sp_save_favourite_route`) require verified identity from `public.fn_current_app_user_id()`, raising `28000` (`UNAUTHENTICATED`) when unset and `42501` (`UNAUTHORIZED_USER_IMPERSONATION`) on cross-user calls.
+- **Live Signed-Assertion & Login Tests Verified (`tests/test_database.py`):**
+  - Valid signed assertion for User A permitted User A's records and isolated User B's (`0` rows visible across all user-owned tables + view).
+  - Unsigned `routify.current_user_id`, forged HMAC signature, tampered `user_id` (`A→B`), expired assertion, and plain integer argument to `bind_signed_identity_assertion` were all rejected (`IdentityAssertionError` / `28000` / `NULL` / `0` rows).
+  - Transaction `COMMIT` cleared `fn_current_app_user_id()` back to `NULL`; invalid assertion in subsequent tx could not reuse prior context.
+  - `routify_commuter_app`, `routify_admin_app`, and `routify_analytics_app` were all denied access (`42501`) to `routify_internal.identity_signing_keys`; commuter was also denied `verify_identity_assertion`, `hmac`, `ALTER FUNCTION`, `DROP POLICY`, `password_hash`, transport mutations, `GRANT`, and `DISABLE TRIGGER`.
+  - `routify_admin_app` transport CRUD + triggers passed while `DELETE`/`UPDATE`/`TRUNCATE` on `TransportAuditLog` and `CREATE ROLE` failed (`42501`); `routify_analytics_app` views passed while PII tables/views & mutations failed (`42501`).
+- **Pre-Migration Backups:** Created outside Git (`routify_db_pre_sec_backup.dump` `1,137,393` bytes; `routify_db_pre_auth_hardening.dump` `1,150,256` bytes; both `PG_DUMP_EXIT=0`).
+- **Exact Table Count Preserved:** `public` schema remains strictly **16 base tables** (`routify_internal.identity_signing_keys` is isolated in the private schema).
 - **Loader Trigger Safety:** `src/routify/db/loader.py` executes `ALTER TABLE FareRules DISABLE TRIGGER audit_fare_rules` transactionally inside `with transaction(conn):` (verified live: deliberate `CHECK` failure rolls back the transaction and leaves `audit_fare_rules` enabled with `tgenabled = 'O'`).
 - **Initial Admin Seeding (`database/seed_admin.py`):**
   - Defaults to `profile='admin'` (refuses `'commuter'`), interactive `getpass`, PBKDF2-HMAC-SHA256 (`260,000` iterations, unique 16-byte salt), refuses overwrite, logs `PROVISION_ADMIN` to `TransportAuditLog`. No default admin account created in `routify_db`.

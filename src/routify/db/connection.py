@@ -1,7 +1,12 @@
-"""PostgreSQL DB-API 2.0 connection manager with explicit least-privilege identity profiles."""
+"""PostgreSQL DB-API 2.0 connection manager with least-privilege profiles and signed identity context."""
 from __future__ import annotations
 
+import hashlib
+import hmac
 import os
+import re
+import secrets
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,6 +23,9 @@ _PROFILE_ENV_MAP = {
     "dba": ("ROUTIFY_DBA_DB_USER", "ROUTIFY_DBA_DB_PASSWORD"),
 }
 
+_KEY_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+_HEX_KEY_RE = re.compile(r"^[0-9a-f]{64,}$")
+
 
 class DatabaseConfigError(RuntimeError):
     """Raised when required database environment variables are missing or invalid."""
@@ -25,6 +33,10 @@ class DatabaseConfigError(RuntimeError):
 
 class DatabaseConnectionError(RuntimeError):
     """Raised when a PostgreSQL connection fails (sanitized without secrets)."""
+
+
+class IdentityAssertionError(RuntimeError):
+    """Raised when an identity assertion cannot be signed or fails PostgreSQL verification."""
 
 
 @dataclass(frozen=True)
@@ -91,7 +103,6 @@ def load_db_config(
             f"Missing required environment variables for profile '{prof}': {', '.join(missing)}"
         )
 
-    # Guard against accidentally pointing normal application profiles at postgres superuser
     if prof in ("commuter", "admin", "analytics") and user.lower() == "postgres":
         raise DatabaseConfigError(
             f"Profile '{prof}' must not connect as the PostgreSQL 'postgres' superuser."
@@ -171,13 +182,59 @@ def transaction(conn: psycopg.Connection) -> Iterator[psycopg.Connection]:
         raise
 
 
-def set_session_user_context(conn: psycopg.Connection, user_id: int) -> None:
-    """Bind authenticated user ID strictly for the current transaction (is_local=true).
+def sign_identity_assertion(
+    user_id: int,
+    ttl_seconds: int = 300,
+    *,
+    key_id: str | None = None,
+    key_hex: str | None = None,
+    issued_at: int | None = None,
+    nonce: str | None = None,
+) -> str:
+    """Create a backend-signed HMAC-SHA256 identity assertion for PostgreSQL RLS verification.
 
-    Safe for pooled/reused connections because PostgreSQL clears the setting on COMMIT/ROLLBACK.
-    Caller must supply ONLY the server-verified authenticated user ID, never client input.
+    Format:
+        v1:<key_id>:<user_id>:<issued_at_epoch>:<expires_at_epoch>:<nonce>:<signature_hex>
+
+    Must be called ONLY after the backend has authenticated the user session.
     """
     if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id <= 0:
-        raise ValueError("Authenticated user_id must be a positive integer.")
-    with conn.cursor() as cur:
-        cur.execute("SELECT set_config('routify.current_user_id', %s, true)", (str(user_id),))
+        raise IdentityAssertionError("Authenticated user_id must be a positive integer.")
+    if not isinstance(ttl_seconds, int) or ttl_seconds <= 0 or ttl_seconds > 3600:
+        raise IdentityAssertionError("ttl_seconds must be between 1 and 3600.")
+
+    kid = (key_id if key_id is not None else os.environ.get("ROUTIFY_IDENTITY_KEY_ID", "")).strip()
+    khex = (key_hex if key_hex is not None else os.environ.get("ROUTIFY_IDENTITY_HMAC_KEY", "")).strip().lower()
+    if not _KEY_ID_RE.fullmatch(kid):
+        raise IdentityAssertionError("Invalid or missing ROUTIFY_IDENTITY_KEY_ID.")
+    if not _HEX_KEY_RE.fullmatch(khex):
+        raise IdentityAssertionError("Invalid or missing ROUTIFY_IDENTITY_HMAC_KEY (requires >= 64 hex chars).")
+
+    iat = int(time.time()) if issued_at is None else int(issued_at)
+    exp = iat + ttl_seconds
+    n_hex = secrets.token_hex(16) if nonce is None else nonce.strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{32}", n_hex):
+        raise IdentityAssertionError("nonce must be 32 lowercase hex characters.")
+
+    payload = f"v1:{kid}:{user_id}:{iat}:{exp}:{n_hex}"
+    sig_hex = hmac.new(bytes.fromhex(khex), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{payload}:{sig_hex}"
+
+
+def bind_signed_identity_assertion(conn: psycopg.Connection, assertion: str) -> int:
+    """Verify and bind a signed HMAC-SHA256 assertion transaction-locally inside PostgreSQL.
+
+    Refuses raw integer user IDs and raises IdentityAssertionError on forged, malformed,
+    or expired assertions without leaking secret key material.
+    """
+    if not isinstance(assertion, str) or not assertion.strip():
+        raise IdentityAssertionError("A non-empty backend-signed identity assertion string is required.")
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT public.fn_bind_identity_assertion(%s)", (assertion.strip(),))
+            verified_uid = cur.fetchone()[0]
+    except psycopg.Error as exc:
+        raise IdentityAssertionError("PostgreSQL rejected the identity assertion.") from exc
+    if not isinstance(verified_uid, int) or verified_uid <= 0:
+        raise IdentityAssertionError("PostgreSQL returned no verified identity for the assertion.")
+    return verified_uid

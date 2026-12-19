@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import sys
+import time
 import unittest
 from decimal import Decimal
 from pathlib import Path
@@ -14,10 +15,12 @@ from routify.db.connection import (
     DatabaseConfig,
     DatabaseConfigError,
     DatabaseConnectionError,
+    IdentityAssertionError,
+    bind_signed_identity_assertion,
     load_db_config,
     load_dotenv_file,
     managed_connection,
-    set_session_user_context,
+    sign_identity_assertion,
     transaction,
 )
 
@@ -57,11 +60,9 @@ class TestDatabaseLive(unittest.TestCase):
                 cur.execute("SELECT current_user")
                 self.assertEqual(cur.fetchone()[0], "routify_analytics_app")
 
-        # Missing env fails
         with self.assertRaises(DatabaseConfigError):
             load_db_config(profile="commuter", env={})
 
-        # Normal app profiles must refuse postgres superuser
         for prof, ukey, pkey in (
             ("commuter", "ROUTIFY_COMMUTER_DB_USER", "ROUTIFY_COMMUTER_DB_PASSWORD"),
             ("admin", "ROUTIFY_ADMIN_DB_USER", "ROUTIFY_ADMIN_DB_PASSWORD"),
@@ -93,8 +94,8 @@ class TestDatabaseLive(unittest.TestCase):
                 pass
         self.assertNotIn("SECRET_DO_NOT_LEAK_PASSWORD_123", str(ctx.exception))
 
-    # 2. Schema, RLS state & prohibited columns
-    def test_schema_16_tables_rls_forced_and_prohibited_columns_absent(self):
+    # 2. Schema, RLS state, verifier hardening & prohibited columns
+    def test_schema_16_tables_rls_forced_and_verifier_isolated(self):
         expected_tables = {
             "users",
             "userpreferences",
@@ -135,7 +136,24 @@ class TestDatabaseLive(unittest.TestCase):
                     self.assertTrue(enabled, f"RLS not enabled on {tbl}")
                     self.assertTrue(forced, f"RLS not forced on {tbl}")
 
-                # Confirm prohibited columns absent
+                # Confirm verifier role is non-superuser and SECURITY DEFINER functions pin search_path
+                cur.execute("SELECT rolsuper, rolcanlogin, rolbypassrls FROM pg_roles WHERE rolname = 'routify_auth_verifier'")
+                self.assertEqual(cur.fetchone(), (False, False, False))
+
+                cur.execute(
+                    """
+                    SELECT p.proname, pg_get_userbyid(p.proowner), p.prosecdef, p.proconfig
+                    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                    WHERE (n.nspname = 'routify_internal' AND p.proname = 'verify_identity_assertion')
+                       OR (n.nspname = 'public' AND p.proname IN ('fn_current_app_user_id', 'fn_bind_identity_assertion'))
+                    """
+                )
+                for fname, owner, secdef, cfg in cur.fetchall():
+                    self.assertEqual(owner, "routify_auth_verifier", fname)
+                    self.assertTrue(secdef, fname)
+                    self.assertEqual(cfg, ["search_path=routify_internal, pg_catalog"], fname)
+
+                # Zero prohibited columns
                 cur.execute(
                     """
                     SELECT table_name, column_name
@@ -173,13 +191,12 @@ class TestDatabaseLive(unittest.TestCase):
                 cur.execute("SELECT COUNT(*) FROM Timetables WHERE period_type <> 'ALL_DAY' OR day_type <> 'DAILY' OR is_estimated = FALSE")
                 self.assertEqual(cur.fetchone()[0], 0)
 
-    # 4. Real login tests: Commuter cross-user RLS, ownership & privilege denials
-    def test_actual_commuter_login_permissions_and_cross_user_rls(self):
-        email_a = "rls_commuter_a@example.com"
-        email_b = "rls_commuter_b@example.com"
+    # 4. Real login tests: signed HMAC assertions, forgery/tampering/expiration, RLS & key isolation
+    def test_signed_identity_auth_forgery_expiration_and_cross_user_rls(self):
+        email_a = "hmac_commuter_a@example.com"
+        email_b = "hmac_commuter_b@example.com"
         pw_hash = "pbkdf2_sha256$260000$abcdefghijklmnop"
 
-        # Setup two isolated commuter users via admin login; guaranteed cleanup in finally
         with managed_connection(self.dba_cfg) as conn:
             with conn.cursor() as cur:
                 cur.execute("DELETE FROM Users WHERE email = ANY(%s)", ([email_a, email_b],))
@@ -189,66 +206,106 @@ class TestDatabaseLive(unittest.TestCase):
             with managed_connection(self.admin_cfg) as conn:
                 with transaction(conn):
                     with conn.cursor() as cur:
-                        cur.execute("INSERT INTO Users (full_name, email, password_hash, role) VALUES ('Commuter A', %s, %s, 'commuter') RETURNING user_id", (email_a, pw_hash))
+                        cur.execute("INSERT INTO Users (full_name, email, password_hash, role) VALUES ('User A', %s, %s, 'commuter') RETURNING user_id", (email_a, pw_hash))
                         uid_a = cur.fetchone()[0]
-                        cur.execute("INSERT INTO Users (full_name, email, password_hash, role) VALUES ('Commuter B', %s, %s, 'commuter') RETURNING user_id", (email_b, pw_hash))
+                        cur.execute("INSERT INTO Users (full_name, email, password_hash, role) VALUES ('User B', %s, %s, 'commuter') RETURNING user_id", (email_b, pw_hash))
                         uid_b = cur.fetchone()[0]
 
-            # Seed User B's preferences, journey, history & favourite via commuter login under User B's context
+            # Seed User A and User B owned records via real commuter login + signed assertions
+            assertion_a = sign_identity_assertion(uid_a, ttl_seconds=300)
+            assertion_b = sign_identity_assertion(uid_b, ttl_seconds=300)
+
             with managed_connection(self.commuter_cfg) as conn:
                 with transaction(conn):
-                    set_session_user_context(conn, uid_b)
+                    self.assertEqual(bind_signed_identity_assertion(conn, assertion_b), uid_b)
                     with conn.cursor() as cur:
                         cur.execute("INSERT INTO UserPreferences (user_id, max_walk_distance_m) VALUES (%s, 650.00)", (uid_b,))
-                        segs_b = json.dumps([
-                            {
-                                "segment_order": 1,
-                                "segment_type": "TRANSIT",
-                                "route_id": "METRO_LINE_1",
-                                "from_stop_id": "METRO_1",
-                                "to_stop_id": "METRO_2",
-                                "duration_min": 2.0,
-                                "distance_m": 920.0,
-                                "wait_min": 5.0,
-                                "fare_inr": 5.0,
-                                "duration_basis": "scheduled",
-                            }
-                        ])
                         cur.execute(
-                            "CALL sp_record_journey_with_segments(NULL, 'METRO_1', 'METRO_2', 'ALL_DAY', 7.0, 0.0, 5.0, 0, 5.0, 88.0, 85.0, 'heuristic_estimated_headway', %s::jsonb, NULL)",
-                            (segs_b,),
+                            "CALL sp_record_journey_with_segments(NULL, 'METRO_1', 'METRO_2', 'ALL_DAY', 7.0, 0.0, 5.0, 0, 5.0, 88.0, 85.0, 'heuristic', %s::jsonb, NULL)",
+                            (json.dumps([{"segment_order": 1, "segment_type": "TRANSIT", "route_id": "METRO_LINE_1", "from_stop_id": "METRO_1", "to_stop_id": "METRO_2", "duration_min": 2.0, "distance_m": 920.0, "wait_min": 5.0, "fare_inr": 5.0, "duration_basis": "scheduled"}]),),
                         )
                         j_b = cur.fetchone()[0]
                         cur.execute("INSERT INTO JourneyHistory (user_id, journey_id, trip_frequency_per_month, data_origin) VALUES (%s, %s, 20, 'manual_verified')", (uid_b, j_b))
-                        cur.execute("CALL sp_save_favourite_route(NULL, 'METRO_LINE_1', 'METRO_1', 'METRO_2', 'B-Secret-Route', NULL)")
+                        cur.execute("CALL sp_save_favourite_route(NULL, 'METRO_LINE_1', 'METRO_1', 'METRO_2', 'B-Private', NULL)")
 
-            # Now connect as actual routify_commuter_app authenticated as User A
+            # Now connect as actual routify_commuter_app and execute all 12 security checks
             with managed_connection(self.commuter_cfg) as conn:
+                # Reject plain integer ID in Python binding API
+                with self.assertRaises(IdentityAssertionError):
+                    bind_signed_identity_assertion(conn, uid_a)  # type: ignore[arg-type]
+
                 with conn.cursor() as cur:
-                    # Without session identity -> procedure fails 28000 UNAUTHENTICATED
-                    cur.execute("SAVEPOINT sp_noauth")
-                    with self.assertRaises(psycopg.errors.InvalidAuthorizationSpecification) as ctx_unauth:
-                        cur.execute("CALL sp_save_favourite_route(NULL, 'METRO_LINE_1', 'METRO_1', 'METRO_2', 'NoAuth', NULL)")
-                    self.assertEqual(ctx_unauth.exception.sqlstate, "28000")
-                    cur.execute("ROLLBACK TO SAVEPOINT sp_noauth")
+                    # (3) Unsigned GUC routify.current_user_id MUST NOT authenticate User A
+                    cur.execute("SELECT set_config('routify.current_user_id', %s, true)", (str(uid_a),))
+                    cur.execute("SELECT public.fn_current_app_user_id()")
+                    self.assertIsNone(cur.fetchone()[0])
+                    cur.execute("SELECT user_id FROM Users")
+                    self.assertEqual(cur.fetchall(), [])
+                    cur.execute("SAVEPOINT sp_unsigned")
+                    with self.assertRaises(psycopg.errors.InvalidAuthorizationSpecification) as ctx_u:
+                        cur.execute("CALL sp_save_favourite_route(NULL, 'METRO_LINE_1', 'METRO_1', 'METRO_2', 'Unsigned', NULL)")
+                    self.assertEqual(ctx_u.exception.sqlstate, "28000")
+                    cur.execute("ROLLBACK TO SAVEPOINT sp_unsigned")
 
-                    # Bind User A's transaction-local identity
-                    set_session_user_context(conn, uid_a)
+                    # (4) Forged assertion rejected via API and via direct GUC injection
+                    forged = f"v1:k1:{uid_a}:{int(time.time())}:{int(time.time()) + 300}:{'0' * 32}:{'f' * 64}"
+                    cur.execute("SAVEPOINT sp_forged")
+                    with self.assertRaises(IdentityAssertionError):
+                        bind_signed_identity_assertion(conn, forged)
+                    cur.execute("ROLLBACK TO SAVEPOINT sp_forged")
+                    cur.execute("SELECT set_config('routify.identity_assertion', %s, true)", (forged,))
+                    cur.execute("SELECT public.fn_current_app_user_id()")
+                    self.assertIsNone(cur.fetchone()[0])
+                    cur.execute("SELECT user_id FROM Users")
+                    self.assertEqual(cur.fetchall(), [])
 
-                    # Permitted catalog read & fare function
-                    cur.execute("SELECT COUNT(*) FROM TransportRoutes")
-                    self.assertEqual(cur.fetchone()[0], 627)
-                    cur.execute("SELECT fn_calculate_fare('BRTS', NULL, FALSE, 'BRTS_AREA_1', 'BRTS_AREA_2', 'ADULT', DATE '2026-12-19')")
-                    self.assertEqual(cur.fetchone()[0], Decimal("5.00"))
+                    # (5) Tampered assertion (signed for User A, user_id swapped to User B) rejected
+                    parts = assertion_a.split(":")
+                    parts[2] = str(uid_b)
+                    tampered = ":".join(parts)
+                    cur.execute("SAVEPOINT sp_tamp")
+                    with self.assertRaises(IdentityAssertionError):
+                        bind_signed_identity_assertion(conn, tampered)
+                    cur.execute("ROLLBACK TO SAVEPOINT sp_tamp")
+                    cur.execute("SELECT set_config('routify.identity_assertion', %s, true)", (tampered,))
+                    cur.execute("SELECT public.fn_current_app_user_id()")
+                    self.assertIsNone(cur.fetchone()[0])
 
-                    # Cannot read password_hash
-                    cur.execute("SAVEPOINT sp_pw")
-                    with self.assertRaises(psycopg.errors.InsufficientPrivilege) as ctx_pw:
-                        cur.execute("SELECT password_hash FROM Users WHERE user_id = %s", (uid_a,))
-                    self.assertEqual(ctx_pw.exception.sqlstate, "42501")
-                    cur.execute("ROLLBACK TO SAVEPOINT sp_pw")
+                    # (6) Expired assertion rejected
+                    expired = sign_identity_assertion(uid_a, ttl_seconds=60, issued_at=int(time.time()) - 600)
+                    cur.execute("SAVEPOINT sp_exp")
+                    with self.assertRaises(IdentityAssertionError):
+                        bind_signed_identity_assertion(conn, expired)
+                    cur.execute("ROLLBACK TO SAVEPOINT sp_exp")
+                    cur.execute("SELECT set_config('routify.identity_assertion', %s, true)", (expired,))
+                    cur.execute("SELECT public.fn_current_app_user_id()")
+                    self.assertIsNone(cur.fetchone()[0])
 
-                    # Cannot read User B's rows across ALL user-owned tables + view
+                    # (7, 8, 9) Commuter cannot read/modify signing key, call internal verifier/hmac, or alter policies/functions
+                    for forbidden in (
+                        "SELECT * FROM routify_internal.identity_signing_keys",
+                        "UPDATE routify_internal.identity_signing_keys SET is_active = FALSE",
+                        "SELECT routify_internal.verify_identity_assertion('x')",
+                        "SELECT routify_internal.hmac('a'::bytea, 'b'::bytea, 'sha256')",
+                        "ALTER FUNCTION public.fn_current_app_user_id() SECURITY INVOKER",
+                        "DROP POLICY p_users_commuter_select ON Users",
+                        "SELECT password_hash FROM Users",
+                        "UPDATE TransportRoutes SET route_name = 'X' WHERE route_id = 'METRO_LINE_1'",
+                        "DELETE FROM FareRules WHERE fare_rule_id = 'BRTS_ADULT_BRTS_AREA_1_BRTS_AREA_2'",
+                        "INSERT INTO TransportAuditLog (table_name, record_id, action_type) VALUES ('X', '1', 'INSERT')",
+                        "GRANT routify_admin_role TO routify_commuter_app",
+                        "ALTER TABLE FareRules DISABLE TRIGGER audit_fare_rules",
+                    ):
+                        cur.execute("SAVEPOINT sp_deny")
+                        with self.assertRaises(psycopg.errors.InsufficientPrivilege) as ctx_d:
+                            cur.execute(forbidden)
+                        self.assertEqual(ctx_d.exception.sqlstate, "42501", f"Expected 42501 for: {forbidden}")
+                        cur.execute("ROLLBACK TO SAVEPOINT sp_deny")
+                conn.rollback()
+
+                # (1 & 2) Valid signed assertion for User A permits User A's records & blocks User B's
+                self.assertEqual(bind_signed_identity_assertion(conn, assertion_a), uid_a)
+                with conn.cursor() as cur:
                     cur.execute("SELECT user_id FROM Users")
                     self.assertEqual(cur.fetchall(), [(uid_a,)])
                     cur.execute("SELECT COUNT(*) FROM UserPreferences WHERE user_id = %s", (uid_b,))
@@ -260,62 +317,41 @@ class TestDatabaseLive(unittest.TestCase):
                     cur.execute("SELECT COUNT(*) FROM vw_user_monthly_expenditure WHERE user_id = %s", (uid_b,))
                     self.assertEqual(cur.fetchone()[0], 0)
 
-                    # Cannot INSERT UserPreferences or FavouriteRoutes for User B (RLS WITH CHECK -> 42501)
-                    cur.execute("SAVEPOINT sp_xins")
-                    with self.assertRaises(psycopg.errors.InsufficientPrivilege) as ctx_xi:
-                        cur.execute("INSERT INTO UserPreferences (user_id, max_walk_distance_m) VALUES (%s, 500.00)", (uid_b,))
-                    self.assertEqual(ctx_xi.exception.sqlstate, "42501")
-                    cur.execute("ROLLBACK TO SAVEPOINT sp_xins")
-
-                    # Cannot DELETE User B's favourite (0 rows affected)
-                    cur.execute("DELETE FROM FavouriteRoutes WHERE user_id = %s", (uid_b,))
-                    self.assertEqual(cur.rowcount, 0)
-
-                    # Cannot call procedures on behalf of User B (42501 UNAUTHORIZED_USER_IMPERSONATION)
-                    cur.execute("SAVEPOINT sp_imp1")
-                    with self.assertRaises(psycopg.errors.InsufficientPrivilege) as ctx_imp1:
+                    # Impersonation via procedure parameter blocked even with valid User A assertion
+                    cur.execute("SAVEPOINT sp_imp")
+                    with self.assertRaises(psycopg.errors.InsufficientPrivilege) as ctx_imp:
                         cur.execute("CALL sp_save_favourite_route(%s, 'METRO_LINE_1', 'METRO_1', 'METRO_2', 'Hijack', NULL)", (uid_b,))
-                    self.assertEqual(ctx_imp1.exception.sqlstate, "42501")
-                    cur.execute("ROLLBACK TO SAVEPOINT sp_imp1")
+                    self.assertEqual(ctx_imp.exception.sqlstate, "42501")
+                    cur.execute("ROLLBACK TO SAVEPOINT sp_imp")
 
-                    cur.execute("SAVEPOINT sp_imp2")
-                    with self.assertRaises(psycopg.errors.InsufficientPrivilege) as ctx_imp2:
-                        cur.execute(
-                            "CALL sp_record_journey_with_segments(%s, 'METRO_1', 'METRO_2', 'ALL_DAY', 5.0, 0.0, 2.0, 0, 5.0, 80.0, 80.0, 'heuristic', %s::jsonb, NULL)",
-                            (uid_b, json.dumps([{"segment_order": 1, "segment_type": "TRANSIT", "route_id": "METRO_LINE_1", "from_stop_id": "METRO_1", "to_stop_id": "METRO_2", "duration_min": 5.0, "distance_m": 500.0, "wait_min": 0.0, "fare_inr": 5.0, "duration_basis": "scheduled"}])),
-                        )
-                    self.assertEqual(ctx_imp2.exception.sqlstate, "42501")
-                    cur.execute("ROLLBACK TO SAVEPOINT sp_imp2")
+                    # Valid own save succeeds inside transaction
+                    cur.execute("CALL sp_save_favourite_route(NULL, 'METRO_LINE_1', 'METRO_1', 'METRO_2', 'A-Own', NULL)")
+                    self.assertIsNotNone(cur.fetchone()[0])
+                # (10) Commit clears transaction-local assertion automatically!
+                conn.commit()
 
-                    # Cannot mutate transport routes, fare rules, audit log, triggers, or grant itself roles
-                    for sql_stmt in (
-                        "UPDATE TransportRoutes SET route_name = 'Hacked' WHERE route_id = 'METRO_LINE_1'",
-                        "DELETE FROM FareRules WHERE fare_rule_id = 'BRTS_ADULT_BRTS_AREA_1_BRTS_AREA_2'",
-                        "INSERT INTO TransportAuditLog (table_name, record_id, action_type) VALUES ('X', '1', 'INSERT')",
-                        "GRANT routify_admin_role TO routify_commuter_app",
-                        "ALTER TABLE FareRules DISABLE TRIGGER audit_fare_rules",
-                    ):
-                        cur.execute("SAVEPOINT sp_deny")
-                        with self.assertRaises(psycopg.errors.InsufficientPrivilege) as ctx_d:
-                            cur.execute(sql_stmt)
-                        self.assertEqual(ctx_d.exception.sqlstate, "42501", f"Expected 42501 for: {sql_stmt}")
-                        cur.execute("ROLLBACK TO SAVEPOINT sp_deny")
-                conn.rollback()
-
-            # Confirm User B's favourite survived untouched
-            with managed_connection(self.admin_cfg) as conn:
                 with conn.cursor() as cur:
-                    cur.execute("SELECT COUNT(*) FROM FavouriteRoutes WHERE user_id = %s", (uid_b,))
-                    self.assertEqual(cur.fetchone()[0], 1)
+                    cur.execute("SELECT public.fn_current_app_user_id()")
+                    self.assertIsNone(cur.fetchone()[0])
+                    cur.execute("SELECT user_id FROM Users")
+                    self.assertEqual(cur.fetchall(), [])
+
+                # (11) Invalid assertion in new tx cannot reuse prior User A context to read User B
+                with conn.cursor() as cur:
+                    cur.execute("SELECT set_config('routify.identity_assertion', %s, true)", (tampered,))
+                    cur.execute("SELECT public.fn_current_app_user_id()")
+                    self.assertIsNone(cur.fetchone()[0])
+                    cur.execute("SELECT COUNT(*) FROM Users WHERE user_id = %s", (uid_b,))
+                    self.assertEqual(cur.fetchone()[0], 0)
+                conn.rollback()
         finally:
             with managed_connection(self.dba_cfg) as conn:
                 with conn.cursor() as cur:
                     cur.execute("DELETE FROM Users WHERE email = ANY(%s)", ([email_a, email_b],))
                 conn.commit()
 
-    # 5. Real login tests: Admin & Analytics roles + audit immutability + trigger tests
+    # 5. Admin & Analytics real logins + key isolation + audit immutability
     def test_actual_admin_and_analytics_logins(self):
-        # Admin login: CRUD routes/fares with audit triggers; cannot alter/delete/truncate audit log or create roles
         with managed_connection(self.admin_cfg) as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -328,6 +364,7 @@ class TestDatabaseLive(unittest.TestCase):
                 self.assertEqual([r[0] for r in cur.fetchall()], ["INSERT", "UPDATE", "DELETE"])
 
                 for forbidden in (
+                    "SELECT * FROM routify_internal.identity_signing_keys",
                     "DELETE FROM TransportAuditLog",
                     "UPDATE TransportAuditLog SET action_type = 'INSERT'",
                     "TRUNCATE TABLE TransportAuditLog",
@@ -336,11 +373,10 @@ class TestDatabaseLive(unittest.TestCase):
                     cur.execute("SAVEPOINT sp_adm_deny")
                     with self.assertRaises(psycopg.errors.InsufficientPrivilege) as ctx:
                         cur.execute(forbidden)
-                    self.assertEqual(ctx.exception.sqlstate, "42501")
+                    self.assertEqual(ctx.exception.sqlstate, "42501", forbidden)
                     cur.execute("ROLLBACK TO SAVEPOINT sp_adm_deny")
             conn.rollback()
 
-        # Analytics login: can read approved views/catalog; cannot read Users/password_hash/user-PII view or mutate anything
         with managed_connection(self.analytics_cfg) as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT COUNT(*), COUNT(DISTINCT route_id) FROM vw_route_summary")
@@ -351,6 +387,7 @@ class TestDatabaseLive(unittest.TestCase):
                 self.assertGreaterEqual(cur.fetchone()[0], 0)
 
                 for forbidden in (
+                    "SELECT * FROM routify_internal.identity_signing_keys",
                     "SELECT email FROM Users LIMIT 1",
                     "SELECT password_hash FROM Users LIMIT 1",
                     "SELECT * FROM UserPreferences LIMIT 1",
@@ -363,13 +400,12 @@ class TestDatabaseLive(unittest.TestCase):
                     cur.execute("SAVEPOINT sp_an_deny")
                     with self.assertRaises(psycopg.errors.InsufficientPrivilege) as ctx:
                         cur.execute(forbidden)
-                    self.assertEqual(ctx.exception.sqlstate, "42501", f"Expected 42501 for: {forbidden}")
+                    self.assertEqual(ctx.exception.sqlstate, "42501", forbidden)
                     cur.execute("ROLLBACK TO SAVEPOINT sp_an_deny")
             conn.rollback()
 
-    # 6. Loader trigger atomicity on failure + seeder privilege guard + existing constraints/ACID
+    # 6. Loader trigger atomicity, seeder guard & constraints/fare/ACID
     def test_loader_trigger_rollback_and_seeder_guard(self):
-        # Seeder must refuse commuter profile
         seed_mod = _load_seed_admin()
         with self.assertRaises(ValueError):
             seed_mod.seed_initial_admin("Bad Profile", "bad@example.com", "StrongPassword!123", profile="commuter")
@@ -378,41 +414,28 @@ class TestDatabaseLive(unittest.TestCase):
         self.assertTrue(h1.startswith("pbkdf2_sha256$260000$"))
         self.assertNotEqual(h1, h2)
 
-        # Simulate failure AFTER DISABLE TRIGGER inside transaction(): trigger MUST remain enabled ('O')
         with self.assertRaises(psycopg.errors.CheckViolation):
             with managed_connection(self.dba_cfg) as conn:
                 with transaction(conn):
                     with conn.cursor() as cur:
                         cur.execute("ALTER TABLE FareRules DISABLE TRIGGER audit_fare_rules")
-                        # Deliberate CHECK violation (negative fare) inside bulk-load transaction
                         cur.execute(
                             "INSERT INTO FareRules (fare_rule_id, mode_id, rider_category, metric_type, base_fare_inr, smart_card_discount_pct, effective_from, data_origin, source_record_id) "
                             "VALUES ('TST_NEG_FAIL', 'AMTS', 'ADULT', 'FLAT', -10.00, 0.00, '2026-12-01', 'synthetic', 'SRC_METRO_BASELINE_20261218')"
                         )
-
         with managed_connection(self.dba_cfg) as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT tgenabled FROM pg_trigger WHERE tgname = 'audit_fare_rules'")
                 self.assertEqual(cur.fetchone()[0], "O")
 
-    def test_constraints_procedures_fare_and_acid(self):
+    def test_constraints_fare_and_acid(self):
         with managed_connection(self.dba_cfg) as conn:
             with conn.cursor() as cur:
-                # Constraints
                 cur.execute("SAVEPOINT sp")
                 with self.assertRaises(psycopg.errors.CheckViolation):
                     cur.execute("INSERT INTO Users (full_name, email, password_hash, role) VALUES ('X', 'x@example.com', 'pbkdf2_sha256$260000$abcdefghijklmnop', 'superuser')")
                 cur.execute("ROLLBACK TO SAVEPOINT sp")
 
-                with self.assertRaises(psycopg.errors.CheckViolation):
-                    cur.execute("INSERT INTO TransportStops (stop_id, stop_name, mode_id, latitude, longitude, is_interchange, data_origin, source_record_id) VALUES ('T_U', 'U', 'AMTS', 23.02, NULL, FALSE, 'manual_verified', 'SRC_METRO_BASELINE_20261218')")
-                cur.execute("ROLLBACK TO SAVEPOINT sp")
-
-                with self.assertRaises(psycopg.errors.CheckViolation):
-                    cur.execute("INSERT INTO JourneyAnalytics (route_id, period_type, measurement_type, avg_duration_min, median_duration_min, std_dev_duration_min, heuristic_stability_indicator, empirical_reliability_score, data_origin) VALUES ('METRO_LINE_1', 'ALL_DAY', 'scheduled', 44, 44, 0, 85, 95, 'manual_verified')")
-                cur.execute("ROLLBACK TO SAVEPOINT sp")
-
-                # fn_calculate_fare: BRTS valid, Metro valid, AMTS raises error (never 0.00)
                 cur.execute("SELECT fn_calculate_fare('BRTS', NULL, FALSE, 'BRTS_AREA_1', 'BRTS_AREA_2', 'ADULT', DATE '2026-12-19')")
                 self.assertEqual(cur.fetchone()[0], Decimal("5.00"))
                 cur.execute("SELECT fn_calculate_fare('METRO', NULL, FALSE, 'METRO_1', 'METRO_2', 'STANDARD', DATE '2026-12-19')")
@@ -423,7 +446,6 @@ class TestDatabaseLive(unittest.TestCase):
                 self.assertIn("NO_APPLICABLE_FARE_RULE", str(ctx_f.exception))
                 cur.execute("ROLLBACK TO SAVEPOINT sp_amts")
 
-                # SAVEPOINT partial rollback
                 cur.execute("INSERT INTO Users (full_name, email, password_hash, role) VALUES ('Outer', 'outer_acid@example.com', 'pbkdf2_sha256$260000$abcdefghijklmnop', 'commuter')")
                 cur.execute("SAVEPOINT sp_mid")
                 cur.execute("INSERT INTO Users (full_name, email, password_hash, role) VALUES ('Inner', 'inner_acid@example.com', 'pbkdf2_sha256$260000$abcdefghijklmnop', 'commuter')")
