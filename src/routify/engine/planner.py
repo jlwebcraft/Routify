@@ -142,9 +142,9 @@ class JourneyPlanner:
         participates in ranking; provisional and unavailable fare outcomes remain
         explicit on the result.
 
-        Raises ``ValidationError`` for invalid options or identical endpoints,
-        and ``EntityNotFoundError`` if either endpoint is absent. A disconnected
-        destination returns an empty tuple.
+        Raises ``ValidationError`` for invalid options, identical endpoints, or
+        valid endpoints with no available journey, and ``EntityNotFoundError`` if
+        either endpoint is absent.
         """
         origin = validate_non_empty_str(origin_stop_id, "origin_stop_id", min_length=1, max_length=40)
         destination = validate_non_empty_str(
@@ -246,6 +246,11 @@ class JourneyPlanner:
         while not top_k.is_empty():
             ranked.append(top_k.extract_max())
         ranked.reverse()
+        if not ranked:
+            raise ValidationError(
+                f"No journey is available between the supplied stops "
+                f"{origin!r} and {destination!r}."
+            )
         return tuple(result for _, result in ranked)
 
     @staticmethod

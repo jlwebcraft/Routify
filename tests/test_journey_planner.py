@@ -217,13 +217,30 @@ class TestJourneyPlannerRoutes(unittest.TestCase):
             visited = [result.origin_stop_id]
             visited.extend(edge.to_stop_id for edge in result.segments)
             self.assertEqual(len(visited), len(set(visited)))
-        self.assertEqual(JourneyPlanner(graph).plan("O", "Q"), ())
+        with self.assertRaisesRegex(ValidationError, "No journey is available between the supplied stops"):
+            JourneyPlanner(graph).plan("O", "Q")
+
+    def test_connected_destination_returns_valid_alternatives(self):
+        graph = _graph(
+            (
+                ("DIRECT", "AMTS", ("O", "D"), (Decimal("4"),)),
+                ("VIA", "BRTS", ("O", "X", "D"), (Decimal("2"), Decimal("3"))),
+            )
+        )
+        results = JourneyPlanner(graph).plan("O", "D", k=2)
+        self.assertEqual(len(results), 2)
+        self.assertEqual({result.origin_stop_id for result in results}, {"O"})
+        self.assertEqual({result.destination_stop_id for result in results}, {"D"})
+        self.assertEqual(len({result.route_identity for result in results}), 2)
+        self.assertTrue(all(result.segments for result in results))
 
     def test_identical_unknown_and_invalid_mode_inputs(self):
         graph = _graph((("R", "AMTS", ("O", "D"), (Decimal("3"),)),))
         planner = JourneyPlanner(graph)
         with self.assertRaises(ValidationError):
             planner.plan("O", "O")
+        with self.assertRaises(EntityNotFoundError):
+            planner.plan("MISSING", "D")
         with self.assertRaises(EntityNotFoundError):
             planner.plan("O", "MISSING")
         with self.assertRaises(ValidationError):
@@ -251,7 +268,8 @@ class TestJourneyPlannerRoutes(unittest.TestCase):
         )
         planner = JourneyPlanner(graph)
         self.assertEqual(len(planner.plan("O", "D")), 1)
-        self.assertEqual(planner.plan("D", "O"), ())
+        with self.assertRaisesRegex(ValidationError, "No journey is available between the supplied stops"):
+            planner.plan("D", "O")
 
 
 class TestJourneyPlannerCalculations(unittest.TestCase):
