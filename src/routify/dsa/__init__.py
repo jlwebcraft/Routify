@@ -1,4 +1,5 @@
-"""Manual Python data structures package for Routify (zero built-in shortcut wrappers)."""
+"""Manual Python data structures and algorithms package for Routify (zero shortcut wrappers)."""
+from routify.dsa.algorithms import binary_search, merge_sort, quick_sort
 from routify.dsa.avl_tree import AVLTree
 from routify.dsa.bst import BinarySearchTree
 from routify.dsa.circular_linked_list import CircularLinkedList
@@ -24,4 +25,7 @@ __all__ = [
     "DoublyLinkedList",
     "CircularLinkedList",
     "BinarySearchTree",
+    "binary_search",
+    "merge_sort",
+    "quick_sort",
 ]

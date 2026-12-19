@@ -211,7 +211,7 @@ All `P04-T01` through `P04-T07` verified complete on `main` (Checkpoints A–F: 
 - [x] `P05-T11`: Implement `BinarySearchTree` (`src/routify/dsa/bst.py`) — Educational unbalanced BST vs. `AVLTree` height/traversal demonstration + unit tests.
 
 ### Algorithms, Documentation & Verification
-- [ ] `P05-T12`: Implement custom searching & sorting algorithms (`binary_search`, `merge_sort`, `quick_sort`) in `src/routify/dsa/algorithms.py` and document **implementation, operations, time complexity, space complexity, unit tests, and engine application vs. educational demo** for every structure in `docs/DSA_COMPLEXITY_ANALYSIS.md`.
+- [x] `P05-T12`: Implement custom searching & sorting algorithms (`binary_search`, `merge_sort`, `quick_sort`) in `src/routify/dsa/algorithms.py` and document **implementation, operations, time complexity, space complexity, unit tests, and engine application vs. educational demo** for every structure in `docs/DSA_COMPLEXITY_ANALYSIS.md`.
 - [ ] `P05-T13`: Write and run comprehensive unit tests (`tests/test_dsa.py`) covering insertion, deletion, search, traversal, edge cases, invariants, Category A engine integration, and Category B interactive demo callbacks (`src/routify/dsa/demos.py`).
 
 ### Expected Files & Deliverables
