@@ -1,10 +1,11 @@
 """P06-T06 integrated journey-engine checks.
 
-The route topology, durations, headways, coordinates, walk links, and fares in
-these fixtures are explicitly synthetic mechanism tests. They are not claims
-about actual Ahmedabad routes or service values. Separate assertions inspect
-verified processed interchange eligibility without treating fallback or review
-records as routable links.
+The multimodal topology, headways, coordinates, and walk links are explicitly
+synthetic mechanism tests, not claims about actual Ahmedabad services. A separate
+LINE-1 Metro test uses the audited processed GMRC Vastral Gam–Nirant Cross Road
+sequence, scheduled duration, and token fare with source provenance preserved.
+Interchange eligibility assertions use the processed audit output and do not
+promote fallback or review records to routable links.
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ from routify.engine.directory import StopDirectory
 from routify.engine.planner import JourneyPlanner
 from routify.engine.scoring import JourneyScorer, PreferenceWeights
 from routify.exceptions import ValidationError
+from routify.models.fare import FareRule
 from routify.models.transport import Timetable, TransportRoute, TransportStop
 
 _DATE = date(2026, 6, 1)
@@ -106,10 +108,58 @@ class TestIntegratedJourneyEngine(unittest.TestCase):
         self.assertEqual(tuple(c.nearby_stop.stop_id for c in nearby.candidates), ("B",))
         self.assertFalse(nearby.candidates[0].is_verified_pedestrian_connection)
 
+    def test_verified_metro_corridor_duration_fare_and_provenance(self):
+        """Build the first audited LINE-1 segment from processed GMRC rows."""
+        path = ROOT / "data" / "processed" / "metro" / "metro_line_stations.csv"
+        with path.open(encoding="utf-8-sig", newline="") as stream:
+            line_rows = [row for row in csv.DictReader(stream) if row["line_code"] == "LINE-1"]
+        first, second = line_rows[:2]
+        self.assertEqual((first["station_name"], second["station_name"]), ("Vastral Gam", "Nirant Cross Road"))
+        self.assertEqual((first["cumulative_km_from_line_start"], second["cumulative_km_from_line_start"]), ("0.00", "0.92"))
+        self.assertEqual((first["cumulative_min_from_line_start"], second["cumulative_min_from_line_start"]), ("0", "2"))
+        self.assertEqual((first["token_fare_from_line_start_inr"], second["token_fare_from_line_start_inr"]), ("0", "5"))
+        self.assertTrue(all(row["verification_status"] == "VERIFIED" for row in (first, second)))
+
+        route = TransportRoute(
+            route_id="METRO_LINE_1_PHASE_1", operator_id="OP_GMRC", mode_id="METRO",
+            route_code="LINE-1", route_name=first["corridor_name"], corridor_name=first["corridor_name"],
+            operational_section=first["operational_section"], origin_stop_id="METRO_1", destination_stop_id="METRO_2",
+            effective_from=date.fromisoformat(first["timetable_effective_from"]), data_origin="manual_verified",
+            source_record_id=first["source_record_id"],
+        )
+        stops = (
+            TransportStop("METRO_1", first["station_name"], "METRO", "manual_verified", first["source_record_id"]),
+            TransportStop("METRO_2", second["station_name"], "METRO", "manual_verified", second["source_record_id"]),
+        )
+        records = (
+            RouteStopRecord(route.route_id, "UP", 1, "METRO_1", cumulative_distance_km=0.0),
+            RouteStopRecord(route.route_id, "UP", 2, "METRO_2", cumulative_distance_km=0.92, scheduled_segment_minutes=2.0),
+        )
+        graph = TransitGraph.build(stops=stops, routes=(route,), route_stops=records)
+        # Official GMRC audit verifies INR 5 for journeys spanning 2–3 stations.
+        fare_rule = FareRule(
+            fare_rule_id="METRO_VERIFIED_TWO_TO_THREE_STATIONS", mode_id="METRO", rider_category="STANDARD",
+            metric_type="STATION_COUNT", min_value=Decimal("2"), max_value=Decimal("3"),
+            base_fare_inr=Decimal("5.00"), effective_from=date.fromisoformat(first["timetable_effective_from"]),
+            data_origin="manual_verified", source_record_id=first["source_record_id"], review_status="VERIFIED",
+        )
+        plan, = JourneyPlanner(graph).plan("METRO_1", "METRO_2", k=1, query_date=_DATE, fare_rules=(fare_rule,))
+        self.assertAlmostEqual(plan.in_vehicle_duration_min, 2.0, delta=1e-4)
+        self.assertIsNone(plan.waiting_duration_min)  # No departure-specific wait is inferred for intermediate stations.
+        self.assertIsNone(plan.total_duration_min)
+        self.assertEqual(plan.fare_status, "VERIFIED")
+        self.assertEqual(plan.fare_amount_inr, Decimal("5.00"))
+        fare_result, = plan.fare_results
+        self.assertEqual(fare_result.source_record_id, first["source_record_id"])
+        self.assertEqual(fare_result.review_status, "VERIFIED")
+        self.assertEqual(plan.segments[0].source_record_id, first["source_record_id"])
+
     def test_single_mode_scenarios_and_preference_sensitive_ranking(self):
         graph, _, _, _ = _fixture()
         planner = JourneyPlanner(graph)
         amts_tt = Timetable(timetable_id="TT_SCORE_AMTS", route_id="R_AMTS", day_type="DAILY", period_type="ALL_DAY", headway_minutes=Decimal("10"), effective_from=_DATE, source_record_id="SRC_SYN_P06_T06")
+        brts_tt = Timetable(timetable_id="TT_SCORE_BRTS", route_id="R_BRTS", day_type="DAILY", period_type="ALL_DAY", headway_minutes=Decimal("10"), effective_from=_DATE, source_record_id="SRC_SYN_P06_T06")
+        multimodal, = planner.plan("O", "D", k=1, query_date=_DATE, timetables=(amts_tt, brts_tt))
         amts, = planner.plan("O", "A", k=1, mode_id="AMTS", query_date=_DATE, timetables=(amts_tt,))
         brts, = planner.plan("B", "D", k=1, mode_id="BRTS", query_date=_DATE)
         metro, = planner.plan("M1", "M2", k=1, mode_id="METRO", query_date=_DATE)
@@ -131,6 +181,26 @@ class TestIntegratedJourneyEngine(unittest.TestCase):
         fast = JourneyScorer().rank((amts, direct), weights=PreferenceWeights(duration=10, cost=0, walking=0, transfers=0, stability=0))
         self.assertEqual(fast[0].journey, amts)
         self.assertAlmostEqual(fast[0].composite_score, 100.0, delta=1e-4)
+
+        # Same synthetic O-to-D alternatives: time preference favors the transfer,
+        # while a walking-only preference favors the direct zero-walk service.
+        od_direct_route = TransportRoute(
+            route_id="R_OD_DIRECT", operator_id="OP_AMTS", mode_id="AMTS", route_code="OD-DIRECT",
+            route_name="Synthetic direct alternative", origin_stop_id="O", destination_stop_id="D",
+            effective_from=_DATE, data_origin="synthetic", source_record_id="SRC_SYN_P06_T06",
+        )
+        od_graph = TransitGraph.build(
+            stops=tuple(_stop(stop_id, mode) for stop_id, mode in (("O", "AMTS"), ("D", "AMTS"))),
+            routes=(od_direct_route,),
+            route_stops=(RouteStopRecord("R_OD_DIRECT", "UP", 1, "O"), RouteStopRecord("R_OD_DIRECT", "UP", 2, "D", scheduled_segment_minutes=40.0)),
+        )
+        od_tt = Timetable(timetable_id="TT_OD_DIRECT", route_id="R_OD_DIRECT", day_type="DAILY", period_type="ALL_DAY", headway_minutes=Decimal("10"), effective_from=_DATE, source_record_id="SRC_SYN_P06_T06")
+        od_direct, = JourneyPlanner(od_graph).plan("O", "D", k=1, query_date=_DATE, timetables=(od_tt,))
+        alternatives = (multimodal, od_direct)
+        time_ranked = JourneyScorer().rank(alternatives, weights=PreferenceWeights(duration=10, cost=0, walking=0, transfers=0, stability=0))
+        walk_ranked = JourneyScorer().rank(alternatives, weights=PreferenceWeights(duration=0, cost=0, walking=10, transfers=0, stability=0))
+        self.assertEqual(time_ranked[0].journey, multimodal)
+        self.assertEqual(walk_ranked[0].journey, od_direct)
 
     def test_amts_fare_unavailable_and_missing_headway_stays_unknown(self):
         graph, _, _, _ = _fixture()

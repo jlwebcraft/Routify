@@ -240,7 +240,7 @@ All `P05-T01` through `P05-T13` verified.
 - [x] `P06-T03`: Implement `src/routify/engine/planner.py` to generate top-$k$ distinct single-mode (AMTS-only, BRTS-only, Metro-only) and multimodal route alternatives between any origin and destination stop using `MinHeap`/`MaxHeap`; cover route generation, calculations, and data-integrity behavior in `tests/test_journey_planner.py`.
 - [x] `P06-T04`: Implement `src/routify/engine/scoring.py` for configurable preference-weighted route normalization, `Heuristic Journey Stability Indicator` calculation (explicitly heuristic/estimated, handling missing/all-missing headways), and recommendation ranking.
 - [x] `P06-T05`: Implement `src/routify/engine/directory.py` using `AVLTree` stop indexing for stop directory search, route-info lookup (AMTS/BRTS/Metro), and nearby multimodal connections within configurable radius.
-- [x] `P06-T06`: Write and execute `tests/test_journey_engine.py` with hand-verified Ahmedabad corridor fixtures verifying duration, walk, wait, transfers, fares, and preference sensitivity.
+- [x] `P06-T06`: Write and execute `tests/test_journey_engine.py` with an audited Ahmedabad Metro corridor reference and explicitly synthetic integrated fixtures verifying duration, walk, wait, transfers, fares, and preference sensitivity.
 
 ### Expected Files & Deliverables
 - `src/routify/engine/*.py`
