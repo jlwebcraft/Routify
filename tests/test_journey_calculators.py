@@ -126,13 +126,11 @@ class TestWaitingTimeCalculations(unittest.TestCase):
         self.assertEqual(w1.basis, "headway_estimated")
         self.assertTrue(w1.is_estimated)
 
-        # Optional explicit cap
-        capped = calculate_waiting_time(80.0, max_wait_minutes=30.0)
-        self.assertEqual(capped.expected_wait_minutes, 30.0)
-
-        # Uncapped default H/2
-        uncapped = calculate_waiting_time(80.0)
-        self.assertEqual(uncapped.expected_wait_minutes, 40.0)
+        # Exact H/2 with no arbitrary cap
+        no_cap = calculate_waiting_time(80.0)
+        self.assertEqual(no_cap.expected_wait_minutes, 40.0)
+        with self.assertRaises(TypeError):
+            calculate_waiting_time(80.0, max_wait_minutes=30.0)  # type: ignore[call-arg]
 
         # Missing headway stays unavailable (never 0.0)
         missing = calculate_waiting_time(None)
@@ -219,10 +217,11 @@ class TestTransferCountCalculations(unittest.TestCase):
         r_multi = count_transfers(multi)
         self.assertEqual(r_multi.transfer_count, 2)
         self.assertEqual(r_multi.transit_service_count, 3)
+        self.assertTrue(r_multi.mode_change_available)
         self.assertEqual(r_multi.mode_change_count, 2)
         self.assertEqual(r_multi.walk_segment_count, 4)
 
-        # JourneySegment inputs
+        # JourneySegment inputs do not expose mode_id -> mode_change_count must stay None
         segs = [
             WalkSegment(segment_order=1, from_stop_id="S0", to_stop_id="S1", duration_min=Decimal("2.00"), distance_m=Decimal("150.00"), wait_min=Decimal("0.00")),
             TransitSegment(segment_order=2, route_id="R1", from_stop_id="S1", to_stop_id="S2", duration_min=Decimal("10.00"), distance_m=Decimal("1000.00"), wait_min=Decimal("4.00"), duration_basis="scheduled"),
@@ -230,6 +229,8 @@ class TestTransferCountCalculations(unittest.TestCase):
         ]
         r_segs = count_transfers(segs)
         self.assertEqual(r_segs.transfer_count, 1)
+        self.assertFalse(r_segs.mode_change_available)
+        self.assertIsNone(r_segs.mode_change_count)
         self.assertEqual(r_segs.walk_segment_count, 1)
 
         # Invalid item type rejected
@@ -269,6 +270,9 @@ class TestFareCalculations(unittest.TestCase):
             uses_smart_card=True,
         )
         self.assertTrue(std.is_available())
+        self.assertFalse(std.is_verified())
+        self.assertTrue(std.is_provisional())
+        self.assertEqual(std.status, "PROVISIONAL")
         self.assertEqual(std.amount_inr, Decimal("15.00"))
         self.assertEqual(std.discount_applied_pct, Decimal("0.00"))
         self.assertEqual(std.review_status, "PARTIALLY_VERIFIED")
@@ -282,11 +286,77 @@ class TestFareCalculations(unittest.TestCase):
             to_zone="BRTS_AREA_999",
         )
         self.assertFalse(missing.is_available())
+        self.assertFalse(missing.is_verified())
+        self.assertFalse(missing.is_provisional())
+        self.assertEqual(missing.status, "UNAVAILABLE")
         self.assertIsNone(missing.amount_inr)
         self.assertEqual(missing.reason, "no_matching_rule")
 
-    def test_metro_zone_pair_verified_discount_and_phase_restriction(self):
-        # Synthetic test rule carrying the documented GMRC 10% CSC/NCMC discount
+    def test_metro_unreconciled_db_rule_remains_provisional_and_undiscounted(self):
+        # Mirrors actual routify_db Metro FareRules row (REQUIRES_REVIEW, 0.00% discount)
+        unreconciled = FareRule(
+            fare_rule_id="METRO_LINE_1_METRO_1_METRO_11",
+            mode_id="METRO",
+            rider_category="STANDARD",
+            metric_type="ZONE_PAIR",
+            from_zone="METRO_1",
+            to_zone="METRO_11",
+            base_fare_inr=Decimal("20.00"),
+            smart_card_discount_pct=Decimal("0.00"),
+            effective_from=VERIFIED_METRO_DISCOUNT_EFFECTIVE_FROM,
+            review_status="REQUIRES_REVIEW",
+            data_origin="manual_verified",
+            source_record_id="SRC_METRO_BASELINE_20261218",
+        )
+        res = calculate_mode_fare(
+            mode_id="METRO",
+            rules=[unreconciled],
+            query_date=date(2026, 12, 19),
+            from_zone="METRO_1",
+            to_zone="METRO_11",
+            uses_smart_card=True,
+            card_type="NCMC",
+            is_cross_phase_metro=True,
+        )
+        self.assertTrue(res.is_available())
+        self.assertFalse(res.is_verified())
+        self.assertTrue(res.is_provisional())
+        self.assertEqual(res.status, "PROVISIONAL")
+        self.assertEqual(res.amount_inr, Decimal("20.00"))
+        self.assertEqual(res.base_fare_inr, Decimal("20.00"))
+        self.assertEqual(res.discount_applied_pct, Decimal("0.00"))
+
+        # Even if a REQUIRES_REVIEW rule carries 10%, it must NOT produce a verified discounted fare
+        unreconciled_disc = FareRule(
+            fare_rule_id="METRO_UNREC_DISC",
+            mode_id="METRO",
+            rider_category="STANDARD",
+            metric_type="ZONE_PAIR",
+            from_zone="METRO_1",
+            to_zone="METRO_11",
+            base_fare_inr=Decimal("20.00"),
+            smart_card_discount_pct=VERIFIED_METRO_CARD_DISCOUNT_PCT,
+            effective_from=VERIFIED_METRO_DISCOUNT_EFFECTIVE_FROM,
+            review_status="REQUIRES_REVIEW",
+            data_origin="synthetic",
+            source_record_id="SRC_SYN_METRO",
+        )
+        res_disc = calculate_mode_fare(
+            mode_id="METRO",
+            rules=[unreconciled_disc],
+            query_date=date(2026, 12, 19),
+            from_zone="METRO_1",
+            to_zone="METRO_11",
+            uses_smart_card=True,
+            card_type="NCMC",
+        )
+        self.assertFalse(res_disc.is_verified())
+        self.assertTrue(res_disc.is_provisional())
+        self.assertEqual(res_disc.amount_inr, Decimal("20.00"))
+        self.assertEqual(res_disc.discount_applied_pct, Decimal("0.00"))
+
+    def test_metro_zone_pair_verified_discount_and_phase_restriction_mechanism_only(self):
+        # MECHANISM-ONLY synthetic test fixture illustrating verified-rule discount & CSC check
         metro_rule = FareRule(
             fare_rule_id="METRO_SYN_1_11",
             mode_id="METRO",
@@ -297,7 +367,7 @@ class TestFareCalculations(unittest.TestCase):
             base_fare_inr=Decimal("20.00"),
             smart_card_discount_pct=VERIFIED_METRO_CARD_DISCOUNT_PCT,
             effective_from=VERIFIED_METRO_DISCOUNT_EFFECTIVE_FROM,
-            review_status="REQUIRES_REVIEW",
+            review_status="VERIFIED",
             data_origin="synthetic",
             source_record_id="SRC_SYN_METRO",
         )
@@ -313,6 +383,9 @@ class TestFareCalculations(unittest.TestCase):
             is_cross_phase_metro=True,
         )
         self.assertTrue(ncmc.is_available())
+        self.assertTrue(ncmc.is_verified())
+        self.assertFalse(ncmc.is_provisional())
+        self.assertEqual(ncmc.status, "VERIFIED")
         self.assertEqual(ncmc.amount_inr, Decimal("18.00"))
         self.assertEqual(ncmc.discount_applied_pct, Decimal("10.00"))
 

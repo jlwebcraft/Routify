@@ -62,7 +62,8 @@ VERIFIED_METRO_DISCOUNT_SOURCE_URL = "https://www.gujaratmetrorail.com/ahmedabad
 _TWO_DP = Decimal("0.01")
 _MINUTES_PER_HOUR = 60.0
 _METERS_PER_KM = 1000.0
-_STATUS_AVAILABLE = "AVAILABLE"
+_STATUS_VERIFIED = "VERIFIED"
+_STATUS_PROVISIONAL = "PROVISIONAL"
 _STATUS_UNAVAILABLE = "UNAVAILABLE"
 
 
@@ -110,7 +111,7 @@ class WalkingDurationResult:
     reason: str | None = None
 
     def is_available(self) -> bool:
-        return self.status == _STATUS_AVAILABLE and self.duration_minutes is not None
+        return self.status == _STATUS_VERIFIED and self.duration_minutes is not None
 
 
 def calculate_walking_duration(
@@ -159,7 +160,7 @@ def calculate_walking_duration(
 
     duration_min = (dkm / speed) * _MINUTES_PER_HOUR
     return WalkingDurationResult(
-        status=_STATUS_AVAILABLE,
+        status=_STATUS_VERIFIED,
         distance_m=dm,
         distance_km=dkm,
         duration_minutes=duration_min,
@@ -206,25 +207,22 @@ class WaitingTimeResult:
     )
 
     def is_available(self) -> bool:
-        return self.status == _STATUS_AVAILABLE and self.expected_wait_minutes is not None
+        return self.status == _STATUS_VERIFIED and self.expected_wait_minutes is not None
 
 
 def calculate_waiting_time(
     headway_minutes: float | int | Decimal | None,
     *,
     is_estimated: bool = True,
-    max_wait_minutes: float | int | Decimal | None = None,
     day_type: str | None = None,
     period_type: str | None = None,
     source_record_id: str | None = None,
 ) -> WaitingTimeResult:
-    """Compute expected waiting time ``headway_minutes / 2``.
+    """Compute expected waiting time ``headway_minutes / 2`` (no arbitrary cap).
 
     Missing ``headway_minutes=None`` produces ``status="UNAVAILABLE"`` (never ``0.0``).
-    Optional ``max_wait_minutes`` caps the returned wait only when explicitly provided.
     """
     est = validate_bool(is_estimated, "is_estimated")
-    cap = _validate_finite_float(max_wait_minutes, "max_wait_minutes", allow_none=True, allow_zero=False)
 
     if headway_minutes is None:
         return WaitingTimeResult(
@@ -242,11 +240,9 @@ def calculate_waiting_time(
     hw = _validate_finite_float(headway_minutes, "headway_minutes", allow_zero=False)
     assert hw is not None
     expected = hw / 2.0
-    if cap is not None and expected > cap:
-        expected = cap
 
     return WaitingTimeResult(
-        status=_STATUS_AVAILABLE,
+        status=_STATUS_VERIFIED,
         headway_minutes=hw,
         expected_wait_minutes=expected,
         is_estimated=est,
@@ -258,18 +254,13 @@ def calculate_waiting_time(
     )
 
 
-def calculate_waiting_time_from_timetable(
-    timetable: Timetable,
-    *,
-    max_wait_minutes: float | int | Decimal | None = None,
-) -> WaitingTimeResult:
+def calculate_waiting_time_from_timetable(timetable: Timetable) -> WaitingTimeResult:
     """Compute expected wait from a ``Timetable`` preserving ``is_estimated`` & provenance."""
     if not isinstance(timetable, Timetable):
         raise ValidationError("timetable must be a Timetable instance.")
     return calculate_waiting_time(
         timetable.headway_minutes,
         is_estimated=timetable.is_estimated,
-        max_wait_minutes=max_wait_minutes,
         day_type=timetable.day_type,
         period_type=timetable.period_type,
         source_record_id=timetable.source_record_id,
@@ -283,15 +274,19 @@ def calculate_waiting_time_from_timetable(
 class TransferCountResult:
     """Immutable deterministic transfer-count summary over ordered journey items.
 
-    Limitation:
-        Graph edges and ``JourneySegment`` carry ``route_id``, not individual vehicle
-        ``trip_id``. Consecutive transit items sharing ``route_id`` are treated as a
-        single continuous service.
+    Limitations:
+        - Graph edges and ``JourneySegment`` carry ``route_id``, not individual vehicle
+          ``trip_id``. Consecutive transit items sharing ``route_id`` are treated as a
+          single continuous service.
+        - ``JourneySegment`` does not expose ``mode_id``; when any transit item lacks
+          ``mode_id``, ``mode_change_available`` is ``False`` and ``mode_change_count``
+          is ``None`` (never an invented ``0``).
     """
 
     transfer_count: int
     transit_service_count: int
-    mode_change_count: int
+    mode_change_count: int | None
+    mode_change_available: bool
     walk_segment_count: int
 
 
@@ -304,6 +299,8 @@ def count_transfers(items: Sequence[GraphEdge | JourneySegment]) -> TransferCoun
         - Walking between two different transit services counts the change **once**.
         - Consecutive transit items with the same ``route_id`` count as ``0`` transfers.
         - Switching ``route_id`` (same mode or different mode) counts as ``1`` transfer.
+        - ``mode_change_count`` is computed only when every transit item exposes ``mode_id``;
+          otherwise ``mode_change_available=False`` and ``mode_change_count=None``.
         - ``TRANSIT`` items missing a valid ``route_id`` raise ``ValidationError``.
     """
     if isinstance(items, (str, bytes)) or not isinstance(items, Sequence):
@@ -312,6 +309,7 @@ def count_transfers(items: Sequence[GraphEdge | JourneySegment]) -> TransferCoun
     transfer_count = 0
     transit_service_count = 0
     mode_change_count = 0
+    mode_change_available = True
     walk_segment_count = 0
     last_route_id: str | None = None
     last_mode_id: str | None = None
@@ -330,18 +328,21 @@ def count_transfers(items: Sequence[GraphEdge | JourneySegment]) -> TransferCoun
             if item.route_id is None:
                 raise ValidationError("Transit JourneySegment is missing required route_id.")
             rid = validate_non_empty_str(item.route_id, "route_id", min_length=1, max_length=48)
-            mid = getattr(item, "mode_id", None)
+            mid = None
         else:
             raise ValidationError(
                 f"Unsupported item type {type(item).__name__!r}; expected GraphEdge or JourneySegment."
             )
+
+        if mid is None:
+            mode_change_available = False
 
         if last_route_id is None:
             transit_service_count = 1
         elif rid != last_route_id:
             transfer_count += 1
             transit_service_count += 1
-            if last_mode_id is not None and mid is not None and mid != last_mode_id:
+            if mode_change_available and last_mode_id is not None and mid is not None and mid != last_mode_id:
                 mode_change_count += 1
         last_route_id = rid
         if mid is not None:
@@ -350,7 +351,8 @@ def count_transfers(items: Sequence[GraphEdge | JourneySegment]) -> TransferCoun
     return TransferCountResult(
         transfer_count=transfer_count,
         transit_service_count=transit_service_count,
-        mode_change_count=mode_change_count,
+        mode_change_count=mode_change_count if mode_change_available else None,
+        mode_change_available=mode_change_available,
         walk_segment_count=walk_segment_count,
     )
 
@@ -380,8 +382,16 @@ class FareCalculationResult:
     detail: str | None = None
 
     def is_available(self) -> bool:
-        """Return ``True`` when fare is genuinely calculated (including real INR 0.00)."""
-        return self.status == _STATUS_AVAILABLE and self.amount_inr is not None
+        """Return ``True`` when an amount exists (``VERIFIED`` or ``PROVISIONAL``, incl. INR 0.00)."""
+        return self.status in (_STATUS_VERIFIED, _STATUS_PROVISIONAL) and self.amount_inr is not None
+
+    def is_verified(self) -> bool:
+        """Return ``True`` strictly when derived from a ``VERIFIED`` fare rule."""
+        return self.status == _STATUS_VERIFIED and self.amount_inr is not None
+
+    def is_provisional(self) -> bool:
+        """Return ``True`` when derived from a ``PARTIALLY_VERIFIED`` or ``REQUIRES_REVIEW`` rule."""
+        return self.status == _STATUS_PROVISIONAL and self.amount_inr is not None
 
 
 def _unavailable_fare(
@@ -451,17 +461,6 @@ def calculate_mode_fare(
     calculator = BRTSFareCalculator(rule_list) if mid == "BRTS" else MetroFareCalculator(rule_list)
     effective_category = calculator.default_rider_category if rider_category is None else rider_category
 
-    # Apply card discount only when caller requests it and an eligible card applies
-    apply_card = use_card
-    if mid == "METRO" and ctype == "NONE" and use_card:
-        # Caller requested card discount without specifying CSC/NCMC eligibility
-        detail_note: str | None = (
-            "card_type='NONE' specified; card eligibility not asserted so base fare returned."
-        )
-        apply_card = False
-    else:
-        detail_note = None
-
     try:
         rule = calculator._select_rule(
             query_date=qdate,
@@ -477,6 +476,25 @@ def calculate_mode_fare(
             str(exc),
             rider_category=effective_category,
         )
+
+    # Distinguish verified vs provisional fare rules strictly from review_status
+    result_status = _STATUS_VERIFIED if rule.review_status == "VERIFIED" else _STATUS_PROVISIONAL
+
+    # Apply card discount only when requested, eligible, and backed by a VERIFIED rule
+    apply_card = use_card
+    if mid == "METRO" and use_card and ctype == "NONE":
+        detail_note: str | None = (
+            "card_type='NONE' specified; card eligibility not asserted so base fare returned."
+        )
+        apply_card = False
+    elif mid == "METRO" and use_card and rule.review_status != "VERIFIED":
+        detail_note = (
+            f"Rule review_status={rule.review_status!r} is unreconciled; card discount "
+            "not applied to provisional Metro fare."
+        )
+        apply_card = False
+    else:
+        detail_note = None
 
     amount = calculator.calculate_fare(
         query_date=qdate,
@@ -495,7 +513,7 @@ def calculate_mode_fare(
         detail_note = "Rule carries 0.00% verified per-ride smart card discount."
 
     return FareCalculationResult(
-        status=_STATUS_AVAILABLE,
+        status=result_status,
         mode_id=mid,
         amount_inr=amount,
         base_fare_inr=rule.base_fare_inr.quantize(_TWO_DP, rounding=ROUND_HALF_UP),
