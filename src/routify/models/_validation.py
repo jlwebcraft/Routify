@@ -71,6 +71,14 @@ def validate_datetime(value: object, field_name: str) -> datetime:
     return value
 
 
+def validate_aware_datetime(value: object, field_name: str) -> datetime:
+    """Validate a timezone-aware Python ``datetime`` (rejects naive datetimes)."""
+    dt = validate_datetime(value, field_name)
+    if dt.tzinfo is None or dt.utcoffset() is None:
+        raise ValidationError(f"{field_name} must be a timezone-aware datetime.")
+    return dt
+
+
 def validate_non_empty_str(
     value: object,
     field_name: str,

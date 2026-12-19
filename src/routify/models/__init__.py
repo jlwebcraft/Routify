@@ -10,6 +10,15 @@ from routify.models.fare import (
     FareRule,
     MetroFareCalculator,
 )
+from routify.models.journey import (
+    DEFAULT_STABILITY_BASIS,
+    DURATION_BASES,
+    SEGMENT_TYPES,
+    Journey,
+    JourneySegment,
+    TransitSegment,
+    WalkSegment,
+)
 from routify.models.transport import (
     DATA_ORIGINS,
     DAY_TYPES,
@@ -59,4 +68,11 @@ __all__ = [
     "FareCalculator",
     "BRTSFareCalculator",
     "MetroFareCalculator",
+    "SEGMENT_TYPES",
+    "DURATION_BASES",
+    "DEFAULT_STABILITY_BASIS",
+    "JourneySegment",
+    "WalkSegment",
+    "TransitSegment",
+    "Journey",
 ]
