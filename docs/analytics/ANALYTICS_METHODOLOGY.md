@@ -137,6 +137,8 @@ Comparison output must state its aggregation level:
 
 No operator-defined peak claim may be inferred from these analyst windows. Current GTFS has one uniform seven-day calendar and no weekday/weekend/holiday exceptions. The loaded database has only estimated `DAILY`/`ALL_DAY` bus headways and no Metro timetable rows; official Metro source records do not convert the analyst windows into a loaded or complete multimodal schedule.
 
+The P07-T02 API accepts an explicit `stop_pair`, `route`, or `corridor` grain and requires each observation to carry its caller-supplied `group_id`; it does not infer direction, corridor membership, or route identity from timetable data. It produces separate statistics for every configured cohort, including `OUTSIDE_DEFINED_WINDOWS`, and compares morning/evening means to the named baseline (off-peak by default). Absolute delta is peak mean minus baseline mean; percentage delta is unavailable when the baseline mean is zero. Provenance labels and original service-day times remain attached to each cohort summary. Network-level aggregation is not provided until a population/weighting contract is defined.
+
 ## 5. Scenario Contracts
 
 A deterministic what-if result is `SCENARIO`, not an observed measurement. Keep scenario output classification separate from the database's existing `JourneyAnalytics.measurement_type` values (`measured`, `scheduled`, `headway_estimated`, `synthetic`); this documentation does not authorize a schema change. Scenarios never mutate or overwrite transit ground truth.
