@@ -257,29 +257,45 @@ All `P06-T01` through `P06-T06` verified.
 
 ## Phase 7 — NumPy Analytics Engine
 
-- **Objective:** Implement deterministic numerical and statistical analytics using NumPy in accordance with `docs/analytics/ANALYTICS_METHODOLOGY.md` (zero unnecessary ML models, reproducible test cases for every metric, `Heuristic Journey Stability Indicator` clearly distinguished from empirical reliability, and strict separation of measured/scheduled/headway-estimated/synthetic data).
-- **Prerequisites:** Phase 6 complete.
+- **Objective:** Implement deterministic numerical and statistical analytics using NumPy in accordance with `docs/analytics/ANALYTICS_METHODOLOGY.md` and the approved contracts in this section. Preserve provenance and verification status; do not introduce unnecessary ML; keep scheduled, headway-estimated, measured, and synthetic observations separate; distinguish component bases and scenario outputs.
+- **Prerequisites:** Phase 6 complete and formally closed. Phase 7 methodology/API contracts are documented; this does not mark any Phase 7 task complete.
+
+### Approved Methodology and API Contracts
+
+- **P07-D01 — Numeric handling:** `None` is missing and is not NaN; track it separately and never replace it with zero. NaN observations may be excluded and every result reports their excluded count. Reject positive/negative infinity and invalid types. An empty valid set returns unavailable, not zero. All returned statistics must be finite.
+- **P07-D02 — Percentiles:** Use P25, P50, P75, P90, and P95 with NumPy `method="linear"` consistently.
+- **P07-D03 — Analyst-defined time windows:** Configurable initial half-open service-day windows are morning peak `[07:00, 11:00)`, off-peak `[11:00, 17:00)`, and evening peak `[17:00, 21:00)`. They are not operator-defined or officially verified peak periods. Preserve GTFS service-day times beyond `24:00:00` without wrapping before cohort assignment; classify all other times as `OUTSIDE_DEFINED_WINDOWS`. Preserve provenance/measurement type and keep scheduled duration separate from headway-estimated wait. State aggregation grain (stop-pair, route, corridor, network); network weighting must be explicit and must not treat each trip record as an independent proxy for passenger experience.
+- **P07-D04 — Expenditure:** Use exact `Decimal`. `daily_commuting_expenditure = one_way_fare × 2`; `weekly_expenditure = daily_commuting_expenditure × configurable commuting_days_per_week`; `monthly_expenditure = one_way_fare × 2 × configurable commuting_days_per_month` (default 24). Preserve fare status `VERIFIED`, `PROVISIONAL`, or `UNAVAILABLE`, provenance, and effective dates. Provisional totals remain separately labelled; unavailable fare produces unavailable expenditure; never use ₹0 as a missing fare or combine provisional amounts into a verified total. Apply only verified applicable discounts. Current AMTS fare is unavailable; community GTFS BRTS rules remain partially verified; Metro rules marked `REQUIRES_REVIEW` are not verified.
+- **P07-D05 — Phase 6 scoring reuse:** Reuse `StabilityParameters`, `StabilityIndicator`, `calculate_stability_indicator`, `PreferenceWeights`, and `JourneyScorer` in `src/routify/engine/scoring.py`. Do not create a second stability formula or duplicate composite scoring. Any analytics wrapper delegates to Phase 6. Preserve label `Heuristic Journey Stability Indicator (Estimated — Not Live Reliability)` and existing defaults (`H_ref=10`, `H_fallback=20`, `alpha=10`, `beta=1`, `gamma=5`). Empirical reliability remains unavailable without verified observed-delay data.
+- **P07-D06 — Scenario provenance:** Mark deterministic what-if outputs `SCENARIO`, separately from database `JourneyAnalytics.measurement_type` (`measured`, `scheduled`, `headway_estimated`, `synthetic`). Do not change the DB constraint under this task. Record scenario ID, baseline, changed/unchanged parameters, input provenance, assumptions, deterministic timestamp or ID, comparability, and per-metric availability. Never mutate ground-truth transit data.
+- **P07-D07 — Walking-radius scenarios:** Change only eligible nearby walking-connection candidates. Do not alter stop coordinates or infer verified pedestrian paths from proximity. Preserve explicit-edge provenance; newly considered geographic candidates remain estimated/unverified. Recalculate deterministically, preserve baseline, and leave missing coordinates unavailable.
+- **P07-D08 — Walking classification:** Keep overall journey measurement type distinct from component classification, Phase 6 `walk_estimated` duration basis, and walking-distance provenance. Preserve the Phase 6 explicit-distance calculator. The older Haversine × 1.25 fallback description is not the implemented calculator behavior and does not authorize changing Phase 6.
+- **P07-D09 — Headway fallback:** Missing headway is never zero. Prefer applicable sourced scheduled headways; label derivations as estimates. Do not confuse walking-speed fallback with headway fallback, invent period/operator defaults, or reuse the stability fallback for waiting-time/statistical observations. Phase 6 waiting remains exactly `H/2` without an optional cap. Any new statistical fallback requires separate justification and approval.
+- **P07-D10 — Empirical reliability:** No verified observed-delay or historical AVL dataset currently exists. Scheduled times and GTFS anomalies are not observed performance. Empirical reliability remains unavailable until an approved source, provenance contract, schema, and sufficient observations exist; do not fabricate delays or synthetic empirical scores.
+- **Source limitations:** Community GTFS remains partially verified; its feed window is 2026-09-30 through 2027-03-29; underlying municipal data redistribution licensing remains unresolved and is not granted by the repository software licence. Preserve BRTS fare provenance, Metro review status, and AMTS fare unavailability. Do not change data verification statuses.
 
 ### Analytics Methodology Summary
-Compute `np.mean`, `np.median`, `np.std`, peak vs. off-peak deltas, monthly commuting expenditure, transfer penalties, `Heuristic Journey Stability Indicator` (using mean scheduled headway, transfer count, and missing/all-missing headway fallback assumptions, with zero hardcoded modal superiority), and composite performance scores strictly over homogeneous vectors tagged by `measurement_type`.
+Compute mean, median, sample standard deviation (`ddof=1` for `n>1`, `0.0` for `n=1`), and P25/P50/P75/P90/P95 linear percentiles over valid homogeneous vectors. Report NaN exclusions; distinguish missing from NaN; reject infinity and invalid types; return unavailable for empty-after-filtering inputs. Compare the three analyst-defined windows above while preserving service-day times and measurement type. Calculate configurable daily/weekly/monthly expenditure with exact Decimal and fare-status propagation. Reuse Phase 6 stability and scoring implementations. Generate explicit `SCENARIO` outputs without changing ground truth.
 
 ### Tasks
-- [ ] `P07-T01`: Implement `src/routify/analytics/numpy_stats.py` computing mean, median, standard deviation (`ddof=1` for `n>1`, `0.0` for `n=1`), and percentile duration/cost/wait metrics while enforcing uniform `measurement_type` vectors.
-- [ ] `P07-T02`: Implement `src/routify/analytics/peak_comparison.py` comparing `PEAK` vs. `OFF_PEAK` scheduled duration and headway-estimated waiting deltas per corridor and mode.
-- [ ] `P07-T03`: Implement `src/routify/analytics/expenditure.py` calculating daily, weekly, and monthly commuting expenditure (standard ticket vs. Smart Card/NCMC across user-configured monthly days).
-- [ ] `P07-T04`: Implement `src/routify/analytics/reliability.py` computing the **Heuristic Journey Stability Indicator** (explicitly assumption-based, never claiming delay prediction, with separate conditional empirical calculation only if verified `measured` delay data exists) and composite performance scores.
-- [ ] `P07-T05`: Implement `src/routify/analytics/simulator.py` supporting deterministic "what-if" parameter perturbations (headway reduction, walk radius, preference presets `FASTEST`/`LOW_COST`/`MIN_TRANSFER`/`BALANCED`) without mutating DB ground truth.
-- [ ] `P07-T06`: Write and run `tests/test_numpy_analytics.py` encoding every reproducible test case from `ANALYTICS_METHODOLOGY.md`, single-element edge cases (`n=1`), zero-`NaN` invariants, and data-type separation assertions.
+- [ ] `P07-T01`: Implement `src/routify/analytics/numpy_stats.py` computing mean, median, standard deviation, and P25/P50/P75/P90/P95 using NumPy `method="linear"`; enforce homogeneous measurement type, separate missing/NaN counts, reject infinities and invalid types, and return unavailable for empty valid input.
+- [ ] `P07-T02`: Implement `src/routify/analytics/peak_comparison.py` comparing scheduled-duration and headway-estimated-wait series separately across configurable morning peak `[07:00, 11:00)`, off-peak `[11:00, 17:00)`, and evening peak `[17:00, 21:00)` windows; preserve extended service-day times and expose aggregation grain/weighting.
+- [ ] `P07-T03`: Implement `src/routify/analytics/expenditure.py` calculating one-way, round-trip daily, weekly, and monthly expenditure with configurable commute days and exact Decimal; preserve verified/provisional/unavailable fare status, provenance, effective dates, and verified discount applicability.
+- [ ] `P07-T04`: Implement `src/routify/analytics/reliability.py` as analytics-friendly delegation to Phase 6 stability/scoring APIs; do not duplicate either formula. Keep empirical reliability unavailable until its data prerequisites are approved and met.
+- [ ] `P07-T05`: Implement `src/routify/analytics/simulator.py` for deterministic headway, walking-radius, and preference-preset scenarios. Mark outputs `SCENARIO` separately from measurement type, preserve baseline/provenance/availability, and never mutate DB ground truth.
+- [ ] `P07-T06`: Write and run `tests/test_numpy_analytics.py` for all methodology examples, percentile convention, n=1, `None` vs. NaN accounting, infinity/type rejection, unavailable empty results, finite outputs, three window boundaries, extended service-day times, fare status/money arithmetic, provenance separation, Phase 6 delegation, and scenario invariants.
 
 ### Expected Files & Deliverables
 - `src/routify/analytics/*.py`
 - `tests/test_numpy_analytics.py`
 
 ### Verification Criteria
-- `tests/test_numpy_analytics.py` passes 100% of reproducible reference test cases and non-blending assertions.
+- `tests/test_numpy_analytics.py` passes all reproducible reference cases, numeric edge cases, classification/provenance separation, and scenario non-mutation assertions.
+- No Phase 7 metric returns NaN/infinity or silently substitutes zero for missing inputs.
+- Empirical reliability is unavailable with the current source inventory; heuristic stability and composite ranking delegate to Phase 6.
 
 ### Completion Conditions
-All `P07-T01` through `P07-T06` verified.
+All `P07-T01` through `P07-T06` verified. All tasks remain unchecked until their implementations and validators are completed.
 
 ---
 
