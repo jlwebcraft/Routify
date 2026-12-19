@@ -88,7 +88,8 @@ class TestPhase2Pipeline(unittest.TestCase):
                 load_script_transformation_version(no_ver)
 
     def test_scope_and_prohibited_artifacts_absent(self):
-        for forbidden_dir in ("src", "frontend", "dashboard", "database"):
+        # Phase 3 authorizes database/ and src/routify/db/; later-phase UI dirs remain absent.
+        for forbidden_dir in ("frontend", "dashboard"):
             self.assertFalse((ROOT / forbidden_dir).exists(), f"Forbidden early dir exists: {forbidden_dir}")
         self.assertEqual(list((ROOT / "data" / "synthetic").iterdir()), [ROOT / "data" / "synthetic" / ".gitkeep"])
         self.assertFalse((ROOT / "data" / "raw" / "manual" / "amts_fares_manual.csv").exists())
