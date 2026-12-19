@@ -233,6 +233,30 @@ class TestDAOMappingAndParameterization(unittest.TestCase):
         with self.assertRaises(FareNotAvailableError):
             FareDAO().calculate_fare(conn, mode_id="AMTS", query_date=date(2026, 12, 19), metric_value=Decimal("5.00"))
 
+    def test_negative_inputs_and_dao_contract_invariants(self):
+        import ast
+
+        cur = _FakeCursor(fetchone_results=[(7,)])
+        conn = _FakeConn(cur)
+        with self.assertRaises(ValidationError):
+            UserDAO().update_user_fields(conn, 7)
+        for bad_limit in (0, -5, True, False):
+            with self.assertRaises(ValidationError):
+                FareDAO().list_fare_rules(conn, limit=bad_limit)  # type: ignore[arg-type]
+
+        # Enforce caller-owned lifecycle and explicit column lists across the entire DAO package
+        for dao_file in (ROOT / "src" / "routify" / "db" / "dao").glob("*.py"):
+            src = dao_file.read_text(encoding="utf-8")
+            self.assertNotIn("SELECT *", src.upper(), f"SELECT * found in {dao_file.name}")
+            tree = ast.parse(src)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                    self.assertNotIn(
+                        node.func.attr,
+                        ("commit", "rollback", "close"),
+                        f"DAO must not call .{node.func.attr}() in {dao_file.name}:{node.lineno}",
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()

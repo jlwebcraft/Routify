@@ -167,24 +167,26 @@ All `P03-T01` through `P03-T08` verified against live local PostgreSQL/MySQL ins
 - **Prerequisites:** Phase 3 complete.
 
 ### Tasks
-- [ ] `P04-T01`: Initialize `src/routify/` package layout (`config.py`, `exceptions.py`, `security.py`, `models/`, `db/`).
-- [ ] `P04-T02`: Implement environment-based configuration loader (`config.py`) and PBKDF2-HMAC-SHA256 password hashing + `secrets` session token utilities (`security.py`) using Python standard library.
-- [ ] `P04-T03`: Implement `User` (supporting `commuter` and `admin` roles only—no `commuter_type` demographic fields) and `UserPreferences` OOP classes with input validation and role encapsulation.
-- [ ] `P04-T04`: Implement `SourceRecord`, `TransportOperator`, `TransportMode`, `TransportStop`, `TransportRoute` (supporting corridors/sections/revisions), `Timetable`, and `FareRule` OOP classes with polymorphic fare calculation methods per mode.
-- [ ] `P04-T05`: Implement `JourneySegment` (`WalkSegment`, `TransitSegment`) and `Journey` aggregate domain models.
-- [ ] `P04-T06`: Implement parameterized DAO classes (`UserDAO`, `TransportDAO`, `JourneyDAO`, `AdminDAO`) with explicit transaction context managers (`COMMIT`/`ROLLBACK`).
-- [ ] `P04-T07`: Write and execute `tests/test_oop_models.py` covering validation failures, inheritance/polymorphism, password hashing, and DAO round-trips.
+- [x] `P04-T01`: Initialize `src/routify/` package layout (`config.py`, `exceptions.py`, `security.py`, `models/`, `db/`).
+- [x] `P04-T02`: Implement environment-based configuration loader (`config.py`, delegating to `db/connection.py`) and PBKDF2-HMAC-SHA256 password hashing + `secrets` session token utilities (`security.py`, reused by `database/seed_admin.py`) using Python standard library.
+- [x] `P04-T03`: Implement `User` (supporting `commuter` and `admin` roles only—no `commuter_type` demographic fields; read-only role and private password hash) and `UserPreferences` (`Decimal`, `NUMERIC(4,3)`) OOP classes with input validation and role encapsulation.
+- [x] `P04-T04`: Implement `SourceRecord`, `TransportOperator`, `TransportMode`, `TransportStop` (paired nullable coordinates), `TransportRoute` (corridors/sections/effective-date revisions), `Timetable` (extended GTFS times preserved), and `FareRule` (`NUMERIC` schema bounds) OOP classes with polymorphic `BRTSFareCalculator` / `MetroFareCalculator` (`FareNotAvailableError` on missing fares; no fabricated AMTS calculator).
+- [x] `P04-T05`: Implement `JourneySegment` (`ABC`), `WalkSegment`, `TransitSegment`, and `Journey` aggregate domain models (ordered continuous immutable tuple, exact `Decimal` SQL bounds, nullable fares, timezone-aware `created_at`).
+- [x] `P04-T06`: Implement parameterized caller-owned DAO package `src/routify/db/dao/` (`UserDAO`, `UserPreferencesDAO`, `TransportDAO`, `FareDAO`, `JourneyDAO`, `FavouriteRouteDAO`) preserving Phase 3 signed identity assertions, trusted nonce consumption, RLS ownership, and caller-managed transactions (`COMMIT`/`ROLLBACK`). *(Note: separate `AdminDAO` transport CRUD was not created in Phase 4; admin-only `Users` operations live on `UserDAO` under explicit `admin` profile documentation, and full admin CRUD endpoints belong to Phases 10–12.)*
+- [x] `P04-T07`: Write and execute modular Phase 4 test suites covering foundation/security, user/transport/fare/journey validation, inheritance/polymorphism, password hashing, DAO unit contracts, and live PostgreSQL 18.4 round-trips (`tests/test_phase4_foundation.py`, `tests/test_user_models.py`, `tests/test_transport_models.py`, `tests/test_journey_models.py`, `tests/test_dao_unit.py`, `tests/test_dao_integration.py` — 58 Phase 4 tests; 85/85 full suite passing).
 
 ### Expected Files & Deliverables
 - `src/routify/config.py`, `src/routify/exceptions.py`, `src/routify/security.py`
-- `src/routify/models/*.py`, `src/routify/db/dao.py`
-- `tests/test_oop_models.py`
+- `src/routify/models/{__init__,_validation,user,transport,fare,journey}.py`
+- `src/routify/db/dao/{__init__,_base,user_dao,transport_dao,fare_dao,journey_dao,favourite_dao}.py`
+- `tests/test_{phase4_foundation,user_models,transport_models,journey_models,dao_unit,dao_integration}.py`
 
 ### Verification Criteria
-- `tests/test_oop_models.py` passes with 100% pass rate and explicit negative-validation tests.
+- All 6 Phase 4 test suites (`58` tests) and the complete `test_*.py` regression suite (`85/85`) pass with 100% pass rate and explicit negative-validation tests.
+- Gravitas doctor exits `0`; zero new dependencies (`psycopg[binary]==3.3.10` only); zero Phase 3 SQL migration changes; zero leaked secrets.
 
 ### Completion Conditions
-All `P04-T01` through `P04-T07` verified.
+All `P04-T01` through `P04-T07` verified complete on `main` (Checkpoints A–F: `f2e48f9`, `8ffbd13`, `947f635`, `ecfe34c`, `4d16b48`, `b1a2bf5`, plus Checkpoint F validation). Phase 5 has not been started.
 
 ---
 
