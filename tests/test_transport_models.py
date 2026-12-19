@@ -324,6 +324,32 @@ class TestFareModelsAndPolymorphism(unittest.TestCase):
             with self.assertRaises(ValidationError):
                 FareRule(**overrides)  # type: ignore[arg-type]
 
+    def test_fare_rule_numeric_schema_bounds(self):
+        base_kw = dict(
+            fare_rule_id="FR_TEST_BOUNDS",
+            mode_id="BRTS",
+            metric_type="DISTANCE_KM",
+            base_fare_inr=Decimal("10.00"),
+            effective_from=date(2026, 1, 1),
+            data_origin="synthetic",
+            source_record_id="SRC_TEST",
+        )
+        # Accepted upper boundaries matching PostgreSQL NUMERIC(7,2) and NUMERIC(8,2)
+        r_min_max = FareRule(**{**base_kw, "min_value": Decimal("99999.99"), "max_value": Decimal("99999.99")})
+        self.assertEqual(r_min_max.min_value, Decimal("99999.99"))
+        self.assertEqual(r_min_max.max_value, Decimal("99999.99"))
+
+        r_base = FareRule(**{**base_kw, "metric_type": "FLAT", "base_fare_inr": Decimal("999999.99")})
+        self.assertEqual(r_base.base_fare_inr, Decimal("999999.99"))
+
+        # Rejected overflow values
+        with self.assertRaises(ValidationError):
+            FareRule(**{**base_kw, "min_value": Decimal("100000.00")})
+        with self.assertRaises(ValidationError):
+            FareRule(**{**base_kw, "max_value": Decimal("100000.00")})
+        with self.assertRaises(ValidationError):
+            FareRule(**{**base_kw, "metric_type": "FLAT", "base_fare_inr": Decimal("1000000.00")})
+
     def test_polymorphic_calculators_and_missing_fare_raises(self):
         brts_old = FareRule(
             fare_rule_id="FR_BRTS_OLD",

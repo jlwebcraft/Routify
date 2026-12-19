@@ -40,6 +40,8 @@ FARE_DATA_ORIGINS: tuple[str, ...] = ("official", "gtfs_community", "manual_veri
 
 _TWO_DP = Decimal("0.01")
 _HUNDRED = Decimal("100.00")
+_METRIC_VALUE_MAX = Decimal("99999.99")   # PostgreSQL NUMERIC(7, 2)
+_BASE_FARE_MAX = Decimal("999999.99")     # PostgreSQL NUMERIC(8, 2)
 
 
 @dataclass(frozen=True)
@@ -72,12 +74,33 @@ class FareRule:
         if mtype == "ZONE_PAIR" and (fzone is None or tzone is None):
             raise ValidationError("ZONE_PAIR fare rules require both from_zone and to_zone.")
 
-        min_val = validate_decimal(self.min_value, "min_value", allow_none=True, minimum=Decimal("0"), max_scale=2)
-        max_val = validate_decimal(self.max_value, "max_value", allow_none=True, minimum=Decimal("0"), max_scale=2)
+        min_val = validate_decimal(
+            self.min_value,
+            "min_value",
+            allow_none=True,
+            minimum=Decimal("0"),
+            maximum=_METRIC_VALUE_MAX,
+            max_scale=2,
+        )
+        max_val = validate_decimal(
+            self.max_value,
+            "max_value",
+            allow_none=True,
+            minimum=Decimal("0"),
+            maximum=_METRIC_VALUE_MAX,
+            max_scale=2,
+        )
         if min_val is not None and max_val is not None and max_val < min_val:
             raise ValidationError("max_value must be >= min_value.")
 
-        base = validate_decimal(self.base_fare_inr, "base_fare_inr", allow_none=False, minimum=Decimal("0"), max_scale=2)
+        base = validate_decimal(
+            self.base_fare_inr,
+            "base_fare_inr",
+            allow_none=False,
+            minimum=Decimal("0"),
+            maximum=_BASE_FARE_MAX,
+            max_scale=2,
+        )
         discount = validate_decimal(
             self.smart_card_discount_pct,
             "smart_card_discount_pct",
