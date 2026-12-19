@@ -5,6 +5,7 @@ from routify.dsa.hash_table import HashTable
 from routify.dsa.heaps import MaxHeap, MinHeap
 from routify.dsa.priority_queue import PriorityQueue
 from routify.dsa.queue import Queue
+from routify.dsa.singly_linked_list import SinglyLinkedList
 from routify.dsa.stack import Stack
 
 __all__ = [
@@ -16,4 +17,5 @@ __all__ = [
     "MaxHeap",
     "HashTable",
     "CircularQueue",
+    "SinglyLinkedList",
 ]
