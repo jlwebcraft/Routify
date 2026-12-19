@@ -8,7 +8,7 @@ from __future__ import annotations
 import base64
 import binascii
 import re
-from datetime import datetime
+from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
 
 from routify.exceptions import ValidationError
@@ -22,6 +22,7 @@ from routify.security import (
 
 # Mirrors PostgreSQL Users.email CHECK: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_GTFS_TIME_RE = re.compile(r"^([0-9]+):([0-5][0-9]):([0-5][0-9])$")
 _MAX_WEIGHT_SCALE = 3
 
 
@@ -168,3 +169,115 @@ def validate_weight_decimal(value: object, field_name: str) -> Decimal:
         if isinstance(norm_exp, int) and norm_exp < -_MAX_WEIGHT_SCALE:
             raise ValidationError(f"{field_name} supports at most {_MAX_WEIGHT_SCALE} decimal places (NUMERIC(4,3)).")
     return dec
+
+
+def validate_date(value: object, field_name: str, *, allow_none: bool = False) -> date | None:
+    """Validate a strict ``datetime.date`` (rejecting ``datetime`` subclasses)."""
+    if value is None and allow_none:
+        return None
+    if not isinstance(value, date) or isinstance(value, datetime):
+        raise ValidationError(f"{field_name} must be a date instance.")
+    return value
+
+
+def validate_choice(value: object, field_name: str, allowed: tuple[str, ...]) -> str:
+    """Validate membership in an explicit string allow-list."""
+    if not isinstance(value, str) or value not in allowed:
+        raise ValidationError(f"{field_name} must be one of {allowed}.")
+    return value
+
+
+def validate_optional_str(
+    value: object,
+    field_name: str,
+    *,
+    max_length: int | None = None,
+) -> str | None:
+    """Validate an optional string (returns ``None`` if ``None``; strips non-empty values)."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValidationError(f"{field_name} must be a string or None.")
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    if max_length is not None and len(cleaned) > max_length:
+        raise ValidationError(f"{field_name} must be at most {max_length} characters.")
+    return cleaned
+
+
+def validate_decimal(
+    value: object,
+    field_name: str,
+    *,
+    allow_none: bool = False,
+    minimum: Decimal | None = None,
+    maximum: Decimal | None = None,
+    max_scale: int | None = None,
+) -> Decimal | None:
+    """Validate an exact ``Decimal`` (rejects binary ``float``, ``bool``, ``NaN``, ``Infinity``)."""
+    if value is None and allow_none:
+        return None
+    if isinstance(value, (bool, float)):
+        raise ValidationError(
+            f"{field_name} must be a Decimal, integer, or numeric string (binary float and bool are rejected)."
+        )
+    if isinstance(value, Decimal):
+        dec = value
+    elif isinstance(value, int):
+        dec = Decimal(value)
+    elif isinstance(value, str):
+        stripped = value.strip()
+        if not stripped:
+            raise ValidationError(f"{field_name} must be a valid decimal value.")
+        try:
+            dec = Decimal(stripped)
+        except InvalidOperation as exc:
+            raise ValidationError(f"{field_name} must be a valid decimal value.") from exc
+    else:
+        raise ValidationError(f"{field_name} must be a Decimal, integer, or numeric string.")
+
+    if not dec.is_finite():
+        raise ValidationError(f"{field_name} must be a finite decimal value.")
+    if minimum is not None and dec < minimum:
+        raise ValidationError(f"{field_name} must be >= {minimum}.")
+    if maximum is not None and dec > maximum:
+        raise ValidationError(f"{field_name} must be <= {maximum}.")
+    if max_scale is not None:
+        exponent = dec.as_tuple().exponent
+        if isinstance(exponent, int) and exponent < -max_scale:
+            normalized = dec.normalize()
+            norm_exp = normalized.as_tuple().exponent
+            if isinstance(norm_exp, int) and norm_exp < -max_scale:
+                raise ValidationError(f"{field_name} supports at most {max_scale} decimal places.")
+    return dec
+
+
+def validate_gtfs_time(value: object, field_name: str, *, allow_none: bool = False) -> str | None:
+    """Validate a ``datetime.time`` or GTFS ``HH:MM:SS`` string without wrapping >= 24h.
+
+    Extended GTFS service-day times such as ``25:30:00`` or ``30:00:00`` are
+    syntactically valid and preserved verbatim without wrapping around midnight.
+    """
+    if value is None and allow_none:
+        return None
+    if isinstance(value, time):
+        return f"{value.hour:02d}:{value.minute:02d}:{value.second:02d}"
+    if not isinstance(value, str):
+        raise ValidationError(f"{field_name} must be a time object or HH:MM:SS string.")
+    cleaned = value.strip()
+    match = _GTFS_TIME_RE.fullmatch(cleaned)
+    if not match:
+        raise ValidationError(f"{field_name} must follow GTFS HH:MM:SS syntax (minutes/seconds 00-59).")
+    hours, minutes, seconds = int(match.group(1)), int(match.group(2)), int(match.group(3))
+    # Preserve extended hours (no wrapping, no arbitrary hour cap); normalize <2 digits to 2 digits
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+
+
+def parse_gtfs_time_seconds(value: str) -> int:
+    """Convert a validated GTFS ``HH:MM:SS`` string to seconds since service-day origin."""
+    match = _GTFS_TIME_RE.fullmatch(value)
+    if not match:
+        raise ValidationError(f"Invalid GTFS time string: {value!r}.")
+    hours, minutes, seconds = int(match.group(1)), int(match.group(2)), int(match.group(3))
+    return hours * 3600 + minutes * 60 + seconds
