@@ -65,7 +65,17 @@ Explicitly excluded technologies: React, Next.js, Node.js, Express, Flask, FastA
 
 ---
 
-## 6. Project Setup & Documentation Index
+## 6. Phase 9 Streamlit Dashboard
+
+Install the approved dependencies with `python -m pip install -r requirements.txt`, configure the PostgreSQL analytics profile using the existing `ROUTIFY_DB_*` and `ROUTIFY_ANALYTICS_DB_*` environment variables, then launch with `streamlit run dashboard/app.py`. The application performs read-only, parameterized queries using the analytics profile. Missing database configuration and connection failures are reported without exposing credential values.
+
+The dashboard provides Overview, Routes & charts, Peak & expenditure, and Scenarios & DSA views. Filters explicitly select transport mode, period, endpoints, smart-card use, and `data_origin`; synthetic records are excluded by default. Route comparisons call the Phase 6 planner using actual route-stop, timetable, and eligible fare-rule records. Since the schema has no verified pedestrian transfer-edge source, it compares only same-route paths and explains when cross-route multimodal paths are unavailable. It does not infer walking connections from geographic proximity.
+
+Fare totals use the Phase 6 fare calculator and Phase 7 Decimal expenditure API. VERIFIED, PROVISIONAL, and UNAVAILABLE statuses remain distinct; AMTS fares with no eligible verified source remain unavailable, and smart-card discounts are applied only when explicitly selected and permitted by verified rules. One-way, round-trip daily, weekly, and monthly amounts state the configured commuting-day assumptions.
+
+The chart gallery embeds the Phase 8 journey-breakdown, cost-duration, monthly expenditure, and heuristic-stability figures. Measured, scheduled, headway-estimated, and synthetic series stay separate. Stored PEAK/OFF_PEAK aggregate rows are not converted into invented timestamp observations. The Heuristic Journey Stability Indicator is a configurable design heuristic, not an empirical reliability score or live-delay prediction. Scenario outputs are deterministic what-if results and do not mutate source records. Preference scenarios include the approved profiles and custom duration, cost, walking, transfer, and stability weights, normalized by the existing Phase 6 scorer.
+
+## 7. Project Setup & Documentation Index
 
 This repository currently contains **Phase 0 planning, architecture, audited data-source research, and verification documentation**:
 

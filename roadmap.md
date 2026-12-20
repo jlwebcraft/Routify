@@ -331,13 +331,13 @@ All `P08-T01` through `P08-T06` verified.
 - **Prerequisites:** Phases 3, 5, 7, and 8 complete.
 
 ### Tasks
-- [ ] `P09-T01`: Create `dashboard/app.py` multi-view Streamlit layout with sidebar filters (origin/destination, mode filter, `PEAK`/`OFF_PEAK`, smart card toggle, explicit `data_origin` selector keeping synthetic isolated from scheduled/measured).
-- [ ] `P09-T02`: Implement Overview KPI & Mode Performance view (total stops, active routes/sections, mean/median scheduled duration, Heuristic Journey Stability Indicators).
-- [ ] `P09-T03`: Implement Multimodal Route Comparison & Matplotlib Chart Gallery view embedding Phase 8 figures with strict series separation.
-- [ ] `P09-T04`: Implement Peak vs. Off-Peak & Monthly Expenditure Analyzer view across preference presets (`FASTEST`, `LOW_COST`, `MIN_TRANSFER`, `BALANCED`) and configurable monthly trip counts (no demographic user segmentation).
-- [ ] `P09-T05`: Implement Interactive Scenario Simulator view (headway change %, walk radius, preference weights) AND Interactive Category B Data Structures Demonstration view (`CircularQueue`, `SinglyLinkedList`, `DoublyLinkedList`, `CircularLinkedList`, `BinarySearchTree` vs. `AVLTree`).
-- [ ] `P09-T06`: Add explicit analytical disclaimer banner explaining deterministic schedule/headway methodology, `Heuristic Journey Stability Indicator` configurable design assumptions (not predicting live delays), and `data_origin` provenance badges.
-- [ ] `P09-T07`: Write and execute `tests/test_dashboard_smoke.py` verifying headless import, scenario callback execution, and DSA demo callbacks without runtime errors.
+- [x] `P09-T01`: Create `dashboard/app.py` multi-view Streamlit layout with sidebar filters (origin/destination, mode filter, `PEAK`/`OFF_PEAK`, smart card toggle, explicit `data_origin` selector keeping synthetic isolated from scheduled/measured).
+- [x] `P09-T02`: Implement Overview KPI & Mode Performance view (total stops, active routes/sections, mean/median scheduled duration, Heuristic Journey Stability Indicators).
+- [x] `P09-T03`: Implement Multimodal Route Comparison & Matplotlib Chart Gallery view embedding Phase 8 figures with strict series separation.
+- [x] `P09-T04`: Implement Peak vs. Off-Peak & Monthly Expenditure Analyzer view across preference presets (`FASTEST`, `LOW_COST`, `MIN_TRANSFER`, `BALANCED`) and configurable monthly trip counts (no demographic user segmentation).
+- [x] `P09-T05`: Implement Interactive Scenario Simulator view (headway change %, walk radius, preference weights) AND Interactive Category B Data Structures Demonstration view (`CircularQueue`, `SinglyLinkedList`, `DoublyLinkedList`, `CircularLinkedList`, `BinarySearchTree` vs. `AVLTree`).
+- [x] `P09-T06`: Add explicit analytical disclaimer banner explaining deterministic schedule/headway methodology, `Heuristic Journey Stability Indicator` configurable design assumptions (not predicting live delays), and `data_origin` provenance badges.
+- [x] `P09-T07`: Write and execute `tests/test_dashboard_smoke.py` verifying headless import, scenario callback execution, and DSA demo callbacks without runtime errors.
 
 ### Expected Files & Deliverables
 - `dashboard/app.py`, `dashboard/components/*.py`
