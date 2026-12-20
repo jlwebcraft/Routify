@@ -13,6 +13,7 @@ import {
   applyFieldErrors,
   clearFormErrors,
   confirmAction,
+  createEl,
   enableInteractiveSubmit,
   enhancePasswordField,
   ensureStatusRegion,
@@ -243,6 +244,7 @@ export function initLoginPage(doc = globalThis.document, api = { post: apiPost }
         title: "Signed in",
         message: "Your session is active.",
       }, doc);
+      await initAuthNav(doc);
     } catch (err) {
       showStatusBanner(statusRegion, formatBackendError(err), doc);
     }
@@ -337,9 +339,13 @@ export function initProfilePage(doc = globalThis.document, api = { get: apiGet, 
   }
   updateWeightSummary();
 
-  // Attempt to load current profile if Phase 12 backend is active.
+  // Check session state cleanly first so signed-out visitors don't trigger expected 401 console errors.
   (async () => {
     try {
+      const sessionState = await api.get("/api/auth/session");
+      if (!sessionState?.authenticated) {
+        return;
+      }
       const [profile, prefs] = await Promise.all([
         api.get("/api/profile"),
         api.get("/api/preferences"),
@@ -396,12 +402,55 @@ export function initProfilePage(doc = globalThis.document, api = { get: apiGet, 
   });
 }
 
-export function initLogoutControls(doc = globalThis.document, api = { post: apiPost }) {
-  for (const button of doc.querySelectorAll('[data-action="logout"]')) {
+export function renderAccountNav(container, sessionState, doc = globalThis.document, { isAdminPage = false } = {}) {
+  if (!container) return;
+  const roleLabel = isAdminPage ? "Administrator view" : "Commuter view";
+  const nodes = [createEl("span", { class: "role-tag" }, roleLabel, doc)];
+
+  if (sessionState?.authenticated && sessionState.user) {
+    const displayName = String(sessionState.user.full_name || sessionState.user.email || "Account").trim();
+    nodes.push(createEl("a", { href: "profile.html", class: "account-user" }, displayName, doc));
+    nodes.push(createEl("button", { type: "button", class: "button button-secondary button-small", "data-action": "logout" }, "Sign out", doc));
+    container.dataset.authState = "authenticated";
+  } else if (sessionState?.error) {
+    nodes.push(createEl("a", { href: "login.html" }, "Sign in", doc));
+    if (!isAdminPage) {
+      nodes.push(createEl("a", { class: "button button-small", href: "register.html" }, "Register", doc));
+    }
+    container.dataset.authState = "error";
+  } else {
+    nodes.push(createEl("a", { href: "login.html" }, "Sign in", doc));
+    if (!isAdminPage) {
+      nodes.push(createEl("a", { class: "button button-small", href: "register.html" }, "Register", doc));
+    }
+    container.dataset.authState = "anonymous";
+  }
+  container.replaceChildren(...nodes);
+}
+
+export async function initAuthNav(doc = globalThis.document, api = { get: apiGet, post: apiPost }) {
+  const container = doc.querySelector("header .account-links");
+  if (!container) return;
+  const isAdminPage = doc.body?.dataset?.page === "admin";
+  try {
+    const state = await api.get("/api/auth/session");
+    renderAccountNav(container, state, doc, { isAdminPage });
+    initLogoutControls(container, api);
+  } catch {
+    // Keep network/outage state distinct from a genuinely signed-out session.
+    renderAccountNav(container, { authenticated: false, error: true }, doc, { isAdminPage });
+  }
+}
+
+export function initLogoutControls(root = globalThis.document, api = { post: apiPost }) {
+  const ownerDoc = root?.ownerDocument ?? root ?? globalThis.document;
+  for (const button of root.querySelectorAll('[data-action="logout"]')) {
+    if (button.dataset.logoutBound === "true") continue;
+    button.dataset.logoutBound = "true";
     button.addEventListener("click", async () => {
-      const confirmed = await confirmAction("Sign out of your current Routify session?", "Sign out", doc);
+      const confirmed = await confirmAction("Sign out of your current Routify session?", "Sign out", ownerDoc);
       if (!confirmed) return;
-      const statusRegion = ensureStatusRegion(doc.querySelector("main") ?? doc.body, "session-status", doc);
+      const statusRegion = ensureStatusRegion(ownerDoc.querySelector("main") ?? ownerDoc.body, "session-status", ownerDoc);
       try {
         await api.post("/api/auth/logout");
         clearCsrfToken();
@@ -409,9 +458,15 @@ export function initLogoutControls(doc = globalThis.document, api = { post: apiP
           kind: "success",
           title: "Signed out",
           message: "Your session has been ended.",
-        }, doc);
+        }, ownerDoc);
+        const navContainer = ownerDoc.querySelector("header .account-links");
+        if (navContainer) {
+          renderAccountNav(navContainer, { authenticated: false, user: null }, ownerDoc, {
+            isAdminPage: ownerDoc.body?.dataset?.page === "admin",
+          });
+        }
       } catch (err) {
-        showStatusBanner(statusRegion, formatBackendError(err), doc);
+        showStatusBanner(statusRegion, formatBackendError(err), ownerDoc);
       }
     });
   }

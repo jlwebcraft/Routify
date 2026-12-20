@@ -398,6 +398,8 @@ class RoutifyAPIHandlers:
             return self._handle_login(req)
         if path == "/api/auth/logout" and method == "POST":
             return self._handle_logout(req)
+        if path == "/api/auth/session" and method == "GET":
+            return self._handle_get_session(req)
         if path == "/api/profile":
             if method == "GET":
                 return self._handle_get_profile(req)
@@ -516,6 +518,7 @@ class RoutifyAPIHandlers:
             user_id=user.user_id,
             role=user.role,
             email=user.email,
+            full_name=user.full_name,
         )
         return APIResponse(
             status=200,
@@ -545,6 +548,23 @@ class RoutifyAPIHandlers:
             status=200,
             payload={"ok": True, "message": "Signed out."},
             set_cookie=_clear_cookie_header(),
+        )
+
+    def _handle_get_session(self, req: APIRequest) -> APIResponse:
+        """Return safe auth-state summary (HTTP 200 always; never touches idle TTL)."""
+        session = self._sessions.get_valid(req.session_token, touch=False)
+        if session is None:
+            return APIResponse(status=200, payload={"authenticated": False, "user": None})
+        return APIResponse(
+            status=200,
+            payload={
+                "authenticated": True,
+                "user": {
+                    "full_name": session.full_name,
+                    "email": session.email,
+                    "role": session.role,
+                },
+            },
         )
 
     def _handle_get_profile(self, req: APIRequest) -> APIResponse:
@@ -584,6 +604,7 @@ class RoutifyAPIHandlers:
                 updated = self._users.update_user_fields(conn, session.user_id, full_name=full_name)
         if updated is None:
             return _error_response(404, "NOT_FOUND", "Account not found.")
+        session.full_name = full_name
         return APIResponse(status=200, payload=_json_safe(updated))
 
     def _handle_get_preferences(self, req: APIRequest) -> APIResponse:

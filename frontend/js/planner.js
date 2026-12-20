@@ -919,6 +919,8 @@ export function initHistoryPage(doc = globalThis.document, api = { get: apiGet }
 
   (async () => {
     try {
+      const sessionState = await api.get("/api/auth/session");
+      if (!sessionState?.authenticated) return;
       const response = await api.get("/api/history");
       const items = Array.isArray(response) ? response : response?.history ?? [];
       if (items.length === 0) return;
@@ -964,6 +966,8 @@ export function initFavouritesPage(doc = globalThis.document, api = { get: apiGe
 
   (async () => {
     try {
+      const sessionState = await api.get("/api/auth/session");
+      if (!sessionState?.authenticated) return;
       const response = await api.get("/api/favourites");
       const items = Array.isArray(response) ? response : response?.favourites ?? [];
       if (items.length === 0) return;

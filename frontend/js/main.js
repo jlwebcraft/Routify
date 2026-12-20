@@ -7,7 +7,7 @@
 
 import { initCsrfFromMeta } from "./api.js";
 import { initAdminPage } from "./admin.js";
-import { initLoginPage, initLogoutControls, initProfilePage, initRegisterPage } from "./auth.js";
+import { initAuthNav, initLoginPage, initLogoutControls, initProfilePage, initRegisterPage } from "./auth.js";
 import { initDirectoryPage, initRoutesPage } from "./directory.js";
 import { initFavouritesPage, initHistoryPage, initPlannerPage } from "./planner.js";
 
@@ -29,6 +29,7 @@ export function bootstrap(doc = globalThis.document) {
   }
   initCsrfFromMeta(doc);
   initLogoutControls(doc);
+  initAuthNav(doc);
   const page = doc.body.dataset?.page ?? "";
   const init = PAGE_INITIALIZERS[page];
   if (typeof init === "function") {

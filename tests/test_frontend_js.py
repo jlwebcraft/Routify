@@ -54,6 +54,7 @@ import {
   setCsrfToken,
 } from "./frontend/js/api.js";
 import {
+  renderAccountNav,
   validateLoginInput,
   validatePreferences,
   validateRegistrationInput,
@@ -192,6 +193,40 @@ const prefBadSum = validatePreferences({
 assert.equal(prefBadSum.valid, false);
 assert.ok(prefBadSum.errors.weight_duration && prefBadSum.errors.max_walk_distance_m);
 assert.equal(validatePreferences({ weight_duration: 1, weight_cost: 0, weight_walking: 0, weight_transfers: 0, weight_stability: 0, max_walk_distance_m: 100, commuter_type: "senior" }).valid, false);
+
+// renderAccountNav states (authenticated / anonymous / error)
+function makeMockDoc() {
+  return {
+    createElement(tag) {
+      return {
+        tag,
+        attrs: {},
+        children: [],
+        dataset: {},
+        setAttribute(k, v) { this.attrs[k] = v; },
+        appendChild(c) { this.children.push(c); },
+        replaceChildren(...items) { this.children = items; },
+      };
+    },
+    createTextNode(text) { return { text }; },
+  };
+}
+const mockDoc = makeMockDoc();
+const navAuth = mockDoc.createElement("div");
+renderAccountNav(navAuth, { authenticated: true, user: { full_name: "Asha Patel", role: "commuter" } }, mockDoc);
+assert.equal(navAuth.dataset.authState, "authenticated");
+assert.equal(navAuth.children[1].children[0].text, "Asha Patel");
+assert.equal(navAuth.children[2].attrs["data-action"], "logout");
+
+const navAnon = mockDoc.createElement("div");
+renderAccountNav(navAnon, { authenticated: false, user: null }, mockDoc);
+assert.equal(navAnon.dataset.authState, "anonymous");
+assert.equal(navAnon.children[1].attrs.href, "login.html");
+assert.equal(navAnon.children[2].attrs.href, "register.html");
+
+const navErr = mockDoc.createElement("div");
+renderAccountNav(navErr, { authenticated: false, error: true }, mockDoc);
+assert.equal(navErr.dataset.authState, "error");
 
 // --- planner.js ---
 assert.equal(validatePlannerInput({ origin: "", destination: "", period: "PEAK" }).valid, false);

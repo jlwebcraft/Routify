@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Routify">
+  <rect width="32" height="32" rx="7" fill="#075b58"/>
+  <path d="M9 22V12a4 4 0 0 1 4-4h6" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M13 18h6a4 4 0 0 1 4 4" fill="none" stroke="#d5a13b" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="9" cy="22" r="2.75" fill="#ffffff"/>
+  <circle cx="20" cy="8" r="2.75" fill="#d5a13b"/>
+  <circle cx="23" cy="22" r="2.75" fill="#ffffff"/>
+</svg>

@@ -38,6 +38,7 @@ class SessionRecord:
     created_at: int
     last_seen_at: int
     expires_at: int
+    full_name: str | None = None
     cached_plans: OrderedDict[str, list[dict[str, Any]]] = field(default_factory=OrderedDict, repr=False)
 
     def __repr__(self) -> str:
@@ -82,7 +83,7 @@ class SessionStore:
         self._lock = threading.Lock()
         self._sessions: dict[str, SessionRecord] = {}
 
-    def create(self, *, user_id: int, role: str, email: str) -> tuple[str, SessionRecord]:
+    def create(self, *, user_id: int, role: str, email: str, full_name: str | None = None) -> tuple[str, SessionRecord]:
         """Issue a new opaque session token and CSRF token, returning ``(raw_token, record)``."""
         now = self._clock()
         token = generate_session_token(ttl_seconds=self._max_lifetime, issued_at=now)
@@ -95,6 +96,7 @@ class SessionStore:
             created_at=now,
             last_seen_at=now,
             expires_at=token.expires_at,
+            full_name=full_name,
         )
         with self._lock:
             self._prune_unlocked(now)

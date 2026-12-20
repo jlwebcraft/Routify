@@ -85,6 +85,15 @@ class FrontendTemplateTests(unittest.TestCase):
     def test_all_phase10_pages_and_shared_stylesheet_exist(self) -> None:
         self.assertEqual(set(self.pages), REQUIRED_PAGES)
         self.assertTrue(self.style_path.is_file())
+        self.assertTrue((FRONTEND / "favicon.svg").is_file())
+        for name, path in self.pages.items():
+            markup = path.read_text(encoding="utf-8")
+            with self.subTest(page=name):
+                self.assertIn('href="favicon.svg"', markup)
+                self.assertIn('class="brand-mark"', markup)
+                self.assertNotIn("service integration pending", markup.lower())
+                self.assertNotIn("api integration pending", markup.lower())
+                self.assertNotIn("this phase 10 frontend", markup.lower())
 
     def test_each_page_has_valid_semantic_shell_and_local_links(self) -> None:
         for name, path in self.pages.items():

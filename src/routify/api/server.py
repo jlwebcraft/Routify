@@ -212,6 +212,8 @@ def create_server(
                 content_type = "text/css; charset=utf-8"
             elif candidate.suffix == ".html":
                 content_type = "text/html; charset=utf-8"
+            elif candidate.suffix == ".svg":
+                content_type = "image/svg+xml; charset=utf-8"
             data = candidate.read_bytes()
             self.send_response(200)
             self._write_security_headers(is_api=False)
