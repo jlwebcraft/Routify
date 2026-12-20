@@ -36,6 +36,7 @@ from routify.db.dao.transport_dao import TransportDAO
 from routify.db.dao.user_dao import UserDAO, UserPreferencesDAO
 from routify.engine.directory import StopDirectory, _haversine_m
 from routify.engine.graph import RouteStopRecord, TransitGraph
+from routify.engine.journey_legs import build_journey_legs, build_journey_summary
 from routify.engine.location import (
     GeocodingUnavailableError,
     NominatimGeocoder,
@@ -1166,7 +1167,9 @@ class RoutifyAPIHandlers:
         plan_id = secrets.token_urlsafe(12)
         all_alternatives: list[dict[str, Any]] = []
         cache_entries: list[dict[str, Any]] = []
+        stops_map = {s.stop_id: s for s in all_stops}
         stop_name_lookup = {s.stop_id: s.stop_name for s in all_stops}
+        loc_routes_by_id: dict[str, TransportRoute] = routes_by_id if (supports_batched and pair_candidates) else {}
 
         for idx, item in enumerate(scored):
             plan = item.journey
@@ -1263,6 +1266,31 @@ class RoutifyAPIHandlers:
             total_dur = None if plan.total_duration_min is None else round(plan.total_duration_min, 2)
             total_wait = None if plan.waiting_duration_min is None else round(plan.waiting_duration_min, 2)
             fare_val = plan.fare_amount_inr if plan.fare_status in ("VERIFIED", "PROVISIONAL") else None
+            legs_out = list(
+                build_journey_legs(
+                    plan,
+                    stops_by_id=stops_map,
+                    routes_by_id=loc_routes_by_id,
+                    timetables=timetables,
+                    query_date=query_date,
+                    day_type="DAILY",
+                    period_type=period,
+                    access_walk=w_acc,
+                    egress_walk=w_egr,
+                    origin_label=origin_label,
+                    destination_label=dest_label,
+                )
+            )
+            summary_out = build_journey_summary(
+                plan,
+                legs_out,
+                walk_status="AVAILABLE",
+                total_duration_min=plan.total_duration_min,
+                total_walk_m=plan.walking_distance_m,
+                total_walk_min=plan.walking_duration_min,
+                fare_status=plan.fare_status,
+                fare_amount_inr=fare_val,
+            )
 
             all_alternatives.append({
                 "plan_id": plan_id,
@@ -1295,6 +1323,8 @@ class RoutifyAPIHandlers:
                 "composite_score": _json_safe(round(float(item.composite_score), 2)),
                 "heuristic_stability_indicator": _json_safe(round(float(item.stability.score), 2)),
                 "stability_label": item.stability.label,
+                "summary": summary_out,
+                "legs": legs_out,
                 "segments": segments_out,
             })
             cache_entries.append({
@@ -1585,6 +1615,7 @@ class RoutifyAPIHandlers:
             # Isolated fake-DAO fallback path used by unit tests without batched DAO helpers.
             with self._open_conn("analytics") as conn:
                 all_active = self._transport.list_routes(conn, active_only=True)
+                routes_by_id = {r.route_id: r for r in all_active}
                 stops_by_id = {s.stop_id: s for s in self._transport.list_stops(conn)}
                 route_records_map: dict[str, list[RouteStopRecord]] = {}
                 tts_map: dict[str, list[Timetable]] = {}
@@ -1713,6 +1744,28 @@ class RoutifyAPIHandlers:
                     if prev_route_id is not None and edge.route_id != prev_route_id:
                         transfer_stops.append(edge.from_stop_id)
                     prev_route_id = edge.route_id
+            walk_status_val = PROVENANCE_SAME_STOP if plan.walking_distance_m == 0.0 else "AVAILABLE"
+            legs_out = list(
+                build_journey_legs(
+                    plan,
+                    stops_by_id=stops_by_id,
+                    routes_by_id=routes_by_id,
+                    timetables=timetables,
+                    query_date=query_date,
+                    day_type="DAILY",
+                    period_type=period,
+                )
+            )
+            summary_out = build_journey_summary(
+                plan,
+                legs_out,
+                walk_status=walk_status_val,
+                total_duration_min=plan.total_duration_min,
+                total_walk_m=plan.walking_distance_m,
+                total_walk_min=plan.walking_duration_min,
+                fare_status=plan.fare_status,
+                fare_amount_inr=fare_val,
+            )
             alternatives.append({
                 "plan_id": plan_id,
                 "option_index": idx,
@@ -1724,7 +1777,7 @@ class RoutifyAPIHandlers:
                 "_exact_total_duration_min": plan.total_duration_min,
                 "total_walk_m": round(plan.walking_distance_m, 2),
                 "total_walk_min": round(plan.walking_duration_min, 2),
-                "walk_status": PROVENANCE_SAME_STOP if plan.walking_distance_m == 0.0 else "AVAILABLE",
+                "walk_status": walk_status_val,
                 "total_wait_min": total_wait,
                 "transfer_count": plan.transfer_count,
                 "transfer_kind": "SAME_STOP" if plan.transfer_count > 0 else "DIRECT",
@@ -1735,6 +1788,8 @@ class RoutifyAPIHandlers:
                 "composite_score": _json_safe(round(float(item.composite_score), 2)),
                 "heuristic_stability_indicator": _json_safe(round(float(item.stability.score), 2)),
                 "stability_label": item.stability.label,
+                "summary": summary_out,
+                "legs": legs_out,
                 "segments": segments_out,
             })
             cache_entries.append({

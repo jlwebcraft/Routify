@@ -28,7 +28,7 @@ flowchart LR
     PLN["planner.py + graph.py<br/>Direct + 1x same-stop transfer"]
     SCR["scoring.py + calculators.py<br/>Phase 6 scorer & 4.5 km/h walk"]
     REC["recommendations.py<br/>Exact unrounded max-4 selector"]
-    LEG["journey_legs.py (NEW)<br/>Structured timeline legs & labels"]
+    LEG["journey_legs.py (Slice 1 Implemented)<br/>Structured timeline legs & labels"]
   end
 
   subgraph Data["PostgreSQL 18.4 + External Open Data"]

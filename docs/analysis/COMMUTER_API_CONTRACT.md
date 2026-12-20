@@ -46,7 +46,7 @@ Returns full structured details for **one owned saved journey** (`404` if not fo
 - `422`: query `< 2` or `> 120` chars, invalid `limit`.
 - `503`: `GEOCODING_UNAVAILABLE` (sanitized).
 
-### 3.2 `POST /api/journeys/plan` *(Extended — backward-compatible)*
+### 3.2 `POST /api/journeys/plan` *(Extended — Slice 1 Implemented, backward-compatible)*
 
 **Request (location mode):**
 ```json
