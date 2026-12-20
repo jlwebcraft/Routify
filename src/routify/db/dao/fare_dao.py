@@ -95,6 +95,43 @@ class FareDAO:
             raise translate_db_error(exc, context="FareDAO.list_fare_rules") from exc
         return [_row_to_fare_rule(r) for r in rows]
 
+    def list_relevant_fare_rules(
+        self,
+        conn: psycopg.Connection,
+        *,
+        mode_ids: tuple[str, ...],
+        query_date: date,
+        from_zone: str | None = None,
+        to_zone: str | None = None,
+    ) -> list[FareRule]:
+        """Return active fare rules filtered to candidate modes, date, and optional OD zones."""
+        if not mode_ids:
+            return []
+        validated_modes = [validate_choice(m, "mode_id", MODE_IDS) for m in mode_ids]
+        qdate = validate_date(query_date, "query_date", allow_none=False)
+        params: list[object] = [validated_modes, qdate, qdate]
+        zone_clause = ""
+        if from_zone and to_zone:
+            fz = validate_optional_str(from_zone, "from_zone", max_length=40)
+            tz = validate_optional_str(to_zone, "to_zone", max_length=40)
+            zone_clause = " AND (metric_type <> 'ZONE_PAIR' OR (from_zone = %s AND to_zone = %s))"
+            params.extend([fz, tz])
+        else:
+            zone_clause = " AND metric_type <> 'ZONE_PAIR'"
+        sql = (
+            f"SELECT {_FARE_COLS} FROM FareRules "
+            "WHERE mode_id = ANY(%s) "
+            "AND effective_from <= %s AND (effective_to IS NULL OR effective_to >= %s)"
+            f"{zone_clause} ORDER BY fare_rule_id"
+        )
+        try:
+            with conn.cursor() as cur:
+                cur.execute(sql, tuple(params))
+                rows = cur.fetchall()
+        except psycopg.Error as exc:
+            raise translate_db_error(exc, context="FareDAO.list_relevant_fare_rules") from exc
+        return [_row_to_fare_rule(r) for r in rows]
+
     def calculate_fare(
         self,
         conn: psycopg.Connection,

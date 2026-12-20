@@ -284,9 +284,9 @@ export function formatBackendError(err) {
   if (err?.isBackendUnavailable) {
     return {
       kind: "warning",
-      title: "Client-side validation passed (backend not connected)",
+      title: "Backend API not connected",
       message:
-        "No Phase 12 localhost API is connected yet. Nothing was saved, modified, or authenticated.",
+        "No Phase 12 localhost API responded on this origin. Start python -m routify.api.server (with PYTHONPATH=src) and open http://127.0.0.1:8000/. Nothing was saved, modified, or authenticated.",
     };
   }
   if (err?.status === 401) {

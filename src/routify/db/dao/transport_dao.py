@@ -5,7 +5,7 @@ Never fabricates missing coordinates, schedules, or route metadata.
 """
 from __future__ import annotations
 
-from datetime import time
+from datetime import date, time
 
 import psycopg
 
@@ -307,6 +307,44 @@ class TransportDAO:
         except psycopg.Error as exc:
             raise translate_db_error(exc, context="TransportDAO.list_timetables") from exc
         return [_row_to_timetable(r) for r in rows]
+
+    def list_direct_candidate_route_ids(
+        self,
+        conn: psycopg.Connection,
+        origin_stop_id: str,
+        destination_stop_id: str,
+        *,
+        query_date: date | None = None,
+    ) -> list[str]:
+        """Return active route IDs containing both stops (ordered for direct travel).
+
+        Includes Metro routes where only ``UP`` is stored so Phase 6 can infer
+        symmetric ``DOWN`` traversal via ``infer_metro_reverse=True``.
+        """
+        orig = validate_non_empty_str(origin_stop_id, "origin_stop_id", min_length=1, max_length=40)
+        dest = validate_non_empty_str(destination_stop_id, "destination_stop_id", min_length=1, max_length=40)
+        sql = """
+            SELECT DISTINCT r.route_id
+            FROM TransportRoutes r
+            JOIN RouteStops a ON a.route_id = r.route_id AND a.stop_id = %s
+            JOIN RouteStops b ON b.route_id = r.route_id AND b.stop_id = %s
+            WHERE r.is_active = TRUE
+              AND (
+                  (a.direction = b.direction AND a.stop_sequence < b.stop_sequence)
+                  OR (r.mode_id = 'METRO' AND a.direction = 'UP' AND b.direction = 'UP' AND a.stop_sequence <> b.stop_sequence)
+              )
+        """
+        params: list[object] = [orig, dest]
+        if query_date is not None:
+            sql += " AND r.effective_from <= %s AND (r.effective_to IS NULL OR r.effective_to >= %s)"
+            params.extend([query_date, query_date])
+        sql += " ORDER BY r.route_id"
+        try:
+            with conn.cursor() as cur:
+                cur.execute(sql, tuple(params))
+                return [str(row[0]) for row in cur.fetchall()]
+        except psycopg.Error as exc:
+            raise translate_db_error(exc, context="TransportDAO.list_direct_candidate_route_ids") from exc
 
 
 __all__ = ["TransportDAO"]

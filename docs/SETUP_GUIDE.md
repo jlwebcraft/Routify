@@ -104,3 +104,24 @@ python .agents/skills/gravitas/scripts/verify.py --lang python --cmd "python -m 
 ```
 
 See [docs/testing/VERIFICATION_REPORT.md](testing/VERIFICATION_REPORT.md) for the recorded Phase 13 results (`431` passing tests).
+
+## 7. Quick Runtime Checks & Troubleshooting
+
+### Verify API and Stops are Connected
+
+```powershell
+# With python -m routify.api.server running on 127.0.0.1:8000
+Invoke-RestMethod http://127.0.0.1:8000/api/stops | ForEach-Object { $_.stops.Count }
+```
+
+### Common Problems
+
+- **"Backend API not connected" on Registration or empty dropdowns on Planner:**
+  - Opening `http://127.0.0.1:8766/` (`python -m http.server`) serves **static files only** — it returns `404`/`501` for `/api/*`.
+  - Always launch the integrated bridge with `$env:PYTHONPATH = "src"; python -m routify.api.server` and open **`http://127.0.0.1:8000/`**.
+- **`ModuleNotFoundError: No module named 'routify'`:**
+  - Set `$env:PYTHONPATH = "src"` in the same PowerShell session before running `python -m routify.api.server`.
+- **`503 DATABASE_UNAVAILABLE`:**
+  - Confirm PostgreSQL `18.4` is listening on `127.0.0.1:5432` and `.env` defines all `ROUTIFY_*` credentials.
+- **No routes returned for two valid stops:**
+  - Routify never infers walking links from geographic proximity; cross-route trips require explicit recorded transfer edges. Select two stops served by a common active route (e.g., `AMC_186` → `AMC_7` on BRTS `12U-RO`, or `METRO_1` → `METRO_4` on `METRO_LINE_1`).

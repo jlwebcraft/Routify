@@ -763,47 +763,96 @@ class RoutifyAPIHandlers:
         query_date = _parse_date_field(body.get("query_date"), "query_date", required=False) or date.today()
 
         with self._open_conn("analytics") as conn:
-            stops = self._transport.list_stops(conn)
-            routes = self._transport.list_routes(conn, active_only=True)
-            route_stop_records: list[RouteStopRecord] = []
-            for r in routes:
-                for rs in self._transport.list_route_stops(conn, r.route_id):
-                    route_stop_records.append(
-                        RouteStopRecord(
-                            route_id=rs["route_id"],
-                            direction=rs["direction"],
-                            stop_sequence=rs["stop_sequence"],
-                            stop_id=rs["stop_id"],
-                            cumulative_distance_km=rs["cumulative_distance_km"],
-                            scheduled_segment_minutes=rs["scheduled_segment_minutes"],
-                            is_estimated=rs["is_estimated"],
-                        )
-                    )
-            timetables = self._transport.list_timetables(conn)
-            fare_rules = self._fares.list_fare_rules(conn)
+            origin_stop = self._transport.get_stop_by_id(conn, origin_id) if hasattr(self._transport, "get_stop_by_id") else None
+            dest_stop = self._transport.get_stop_by_id(conn, dest_id) if hasattr(self._transport, "get_stop_by_id") else None
+            if hasattr(self._transport, "get_stop_by_id"):
+                if origin_stop is None:
+                    raise EntityNotFoundError(f"Unknown origin stop_id {origin_id!r}.")
+                if dest_stop is None:
+                    raise EntityNotFoundError(f"Unknown destination stop_id {dest_id!r}.")
 
-        graph = TransitGraph.build(
-            stops=stops,
-            routes=routes,
-            route_stops=route_stop_records,
-            transfers=(),
-            infer_metro_reverse=True,
-            allow_fallback_transfers=False,
-        )
-        planner = JourneyPlanner(graph)
-        plans: list[JourneyPlan] = list(
-            planner.plan(
-                origin_id,
-                dest_id,
-                k=5,
-                timetables=timetables,
-                fare_rules=fare_rules,
-                query_date=query_date,
-                period_type=period,
-                uses_smart_card=uses_smart_card,
-                card_type="NCMC" if uses_smart_card else "NONE",
+            if hasattr(self._transport, "list_direct_candidate_route_ids"):
+                candidate_ids = set(
+                    self._transport.list_direct_candidate_route_ids(
+                        conn, origin_id, dest_id, query_date=query_date
+                    )
+                )
+                all_active = self._transport.list_routes(conn, active_only=True)
+                candidate_routes = [r for r in all_active if r.route_id in candidate_ids]
+                stops_by_id = {s.stop_id: s for s in self._transport.list_stops(conn)}
+            else:
+                candidate_routes = self._transport.list_routes(conn, active_only=True)
+                stops_by_id = {s.stop_id: s for s in self._transport.list_stops(conn)}
+                origin_stop = stops_by_id.get(origin_id)
+                dest_stop = stops_by_id.get(dest_id)
+
+            route_data: list[tuple[TransportRoute, list[RouteStopRecord], list[Timetable]]] = []
+            candidate_modes: set[str] = set()
+            for r in candidate_routes:
+                rs_rows = self._transport.list_route_stops(conn, r.route_id)
+                records = [
+                    RouteStopRecord(
+                        route_id=rs["route_id"],
+                        direction=rs["direction"],
+                        stop_sequence=rs["stop_sequence"],
+                        stop_id=rs["stop_id"],
+                        cumulative_distance_km=rs["cumulative_distance_km"],
+                        scheduled_segment_minutes=rs["scheduled_segment_minutes"],
+                        is_estimated=rs["is_estimated"],
+                    )
+                    for rs in rs_rows
+                ]
+                if not records:
+                    continue
+                tts = self._transport.list_timetables(conn, route_id=r.route_id)
+                route_data.append((r, records, tts))
+                candidate_modes.add(r.mode_id)
+
+            if hasattr(self._fares, "list_relevant_fare_rules") and candidate_modes:
+                fare_rules = self._fares.list_relevant_fare_rules(
+                    conn,
+                    mode_ids=tuple(sorted(candidate_modes)),
+                    query_date=query_date,
+                    from_zone=None if origin_stop is None else origin_stop.zone_code,
+                    to_zone=None if dest_stop is None else dest_stop.zone_code,
+                )
+            else:
+                fare_rules = self._fares.list_fare_rules(conn) if candidate_modes else []
+
+        # Plan each candidate direct route independently to avoid exponential DFS jumps
+        # across overlapping routes when no explicit cross-route transfer edges exist.
+        plans: list[JourneyPlan] = []
+        timetables: list[Timetable] = []
+        for route, records, tts in route_data:
+            needed_ids = {rec.stop_id for rec in records} | {route.origin_stop_id, route.destination_stop_id}
+            route_stops_models = [stops_by_id[sid] for sid in needed_ids if sid in stops_by_id]
+            if origin_id not in needed_ids or dest_id not in needed_ids:
+                continue
+            graph = TransitGraph.build(
+                stops=route_stops_models,
+                routes=[route],
+                route_stops=records,
+                transfers=(),
+                infer_metro_reverse=True,
+                allow_fallback_transfers=False,
             )
-        )
+            planner = JourneyPlanner(graph)
+            try:
+                found = planner.plan(
+                    origin_id,
+                    dest_id,
+                    k=3,
+                    timetables=tts,
+                    fare_rules=fare_rules,
+                    query_date=query_date,
+                    period_type=period,
+                    uses_smart_card=uses_smart_card,
+                    card_type="NCMC" if uses_smart_card else "NONE",
+                )
+            except (EntityNotFoundError, ValidationError):
+                continue
+            plans.extend(found)
+            timetables.extend(tts)
 
         weights = PreferenceWeights()
         session = self._sessions.get_valid(req.session_token, touch=False)

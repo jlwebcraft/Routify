@@ -236,9 +236,24 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
         loadedStops = stops;
         populateSelectOptions(originSelect, stops, "Choose an origin stop", doc);
         populateSelectOptions(destSelect, stops, "Choose a destination stop", doc);
+        showStatusBanner(statusRegion, {
+          kind: "info",
+          title: "Stops loaded",
+          message: `Loaded ${stops.length} recorded stop(s). Select two distinct stops to compare routes.`,
+        }, doc);
+      } else {
+        showStatusBanner(statusRegion, {
+          kind: "warning",
+          title: "No stops available",
+          message: "The backend API responded, but no stop records were returned from PostgreSQL.",
+        }, doc);
       }
-    } catch {
-      // Keep the honest empty state until Phase 12 API is running.
+    } catch (err) {
+      const formatted = formatBackendError(err);
+      if (err?.isBackendUnavailable) {
+        formatted.title = "Stop data unavailable (backend not connected)";
+      }
+      showStatusBanner(statusRegion, formatted, doc);
     }
   })();
 

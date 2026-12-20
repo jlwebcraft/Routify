@@ -643,6 +643,49 @@ class TestLivePostgresAndDashboardIntegration(unittest.TestCase):
                         (f"%{new_admin_email}%",),
                     )
                     self.assertIsNotNone(cur.fetchone())
+
+            # 4. Live BRTS & Metro journey planning (guards against full-graph DFS timeout)
+            st, _, raw = _http_call(
+                self.port, "POST", "/api/journeys/plan",
+                body={"origin_stop_id": "AMC_186", "destination_stop_id": "AMC_7", "period_type": "ALL_DAY"},
+                headers={"Cookie": c_cookie},
+            )
+            self.assertEqual(st, 200, raw.decode("utf-8", "replace"))
+            brts_plan = json.loads(raw)
+            self.assertGreaterEqual(len(brts_plan["alternatives"]), 1)
+            self.assertEqual(brts_plan["alternatives"][0]["fare_status"], "PROVISIONAL")
+            self.assertIn("Heuristic Journey Stability Indicator", brts_plan["alternatives"][0]["stability_label"])
+
+            st, _, raw = _http_call(
+                self.port, "POST", "/api/journeys/plan",
+                body={"origin_stop_id": "METRO_1", "destination_stop_id": "METRO_4", "period_type": "ALL_DAY"},
+                headers={"Cookie": c_cookie},
+            )
+            self.assertEqual(st, 200, raw.decode("utf-8", "replace"))
+            metro_alt = json.loads(raw)["alternatives"][0]
+            self.assertEqual(metro_alt["fare_status"], "UNAVAILABLE")
+            self.assertIsNone(metro_alt["total_fare_inr"])
+
+            # 5. PostgreSQL unavailable returns sanitized 503 JSON
+            bad_cfg = AppConfig(
+                host="127.0.0.1",
+                port=8000,
+                _env_snapshot={
+                    "ROUTIFY_DB_HOST": "127.0.0.1",
+                    "ROUTIFY_DB_PORT": "54399",
+                    "ROUTIFY_DB_NAME": "routify_db",
+                    "ROUTIFY_DB_CONNECT_TIMEOUT": "1",
+                    "ROUTIFY_ANALYTICS_DB_USER": "routify_analytics_app",
+                    "ROUTIFY_ANALYTICS_DB_PASSWORD": "unused-test-value",
+                },
+            )
+            bad_handlers = RoutifyAPIHandlers(bad_cfg, SessionStore())
+            bad_resp = bad_handlers.dispatch(
+                APIRequest(method="GET", path="/api/stops", query={}, body=None, session_token=None, csrf_header=None, origin=None, referer=None)
+            )
+            self.assertEqual(bad_resp.status, 503)
+            self.assertEqual(bad_resp.payload["code"], "DATABASE_UNAVAILABLE")
+            self.assertNotIn("unused-test-value", json.dumps(bad_resp.payload))
         finally:
             with managed_connection(self.dba_cfg) as conn:
                 with conn.cursor() as cur:
