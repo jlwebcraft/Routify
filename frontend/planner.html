@@ -11,7 +11,7 @@
   <link href="css/styles.css" rel="stylesheet">
 </head>
 <body data-page="planner"><a class="skip-link" href="#main-content">Skip to main content</a><header class="site-header"><div class="container shell-header"><a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span><span class="brand-text">Routify<span>Ahmedabad journeys</span></span></a><nav aria-label="Main navigation"><ul class="nav-links"><li><a href="index.html">Home</a></li><li><a aria-current="page" href="planner.html">Plan a journey</a></li><li><a href="directory.html">Stop directory</a></li><li><a href="routes.html">Routes</a></li><li><a href="history.html">History</a></li><li><a href="favourites.html">Favourites</a></li></ul></nav><div class="account-links"><span class="role-tag">Commuter view</span><a href="profile.html">Profile</a><a href="login.html">Sign in</a><a class="button button-small" href="register.html">Register</a></div></div></header>
-<main id="main-content" class="container page-content"><p class="eyebrow">Journey planning</p><h1>Compare journeys</h1><p>Search places, pick locations on the map, use your current location, or switch to canonical stop-to-stop selection.</p>
+<main id="main-content" class="container page-content"><div id="planner-overview"><p class="eyebrow">Journey planning</p><h1>Compare journeys</h1><p>Search places, pick locations on the map, use your current location, or switch to canonical stop-to-stop selection.</p>
 <form class="form-panel" action="#" method="get">
   <div class="mode-toggle" role="group" aria-label="Planning input mode">
     <button type="button" class="button button-small" id="mode-location-btn" aria-pressed="true">Location-based</button>
@@ -83,6 +83,8 @@
   <div id="omitted-categories-box" class="omitted-note" hidden></div>
   <p class="disclaimer">Estimated durations use recorded schedules and walking at 4.5 km/h. Live arrival times are unavailable. Provisional fares are not verified comparisons, and unavailable fares are never shown as ₹0. Journey stability is a heuristic indicator, not live reliability.</p>
 </section>
+</div>
+<section id="journey-detail-view" class="detail-view" aria-labelledby="journey-detail-heading" hidden></section>
 </main><footer class="site-footer"><div class="container footer-row"><span>Routify · Ahmedabad</span><a href="admin.html">Administrator workspace <span class="role-tag">admin</span></a></div></footer>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script type="module" src="js/main.js"></script>

@@ -14,6 +14,7 @@ EXPECTED_MODULES = {
     "api.js",
     "ui.js",
     "auth.js",
+    "journey_view.js",
     "planner.js",
     "directory.js",
     "admin.js",
@@ -60,6 +61,15 @@ import {
   validateRegistrationInput,
 } from "./frontend/js/auth.js";
 import {
+  formatServiceWindow,
+  formatTimelineDistance,
+  formatTimelineFare,
+  formatTimelineMinutes,
+  formatTimelineWalkMeta,
+  renderJourneyTimeline,
+  renderJourneyUnavailableState,
+} from "./frontend/js/journey_view.js";
+import {
   buildRouteSequenceTokens,
   filterStopSuggestions,
   formatCommuterDuration,
@@ -76,6 +86,7 @@ import {
   formatSegmentDetail,
   formatTransferNote,
   formatWalkCellText,
+  initPlannerPage,
   renderRecommendationCards,
   selectJourneyFromResponse,
   validateLocationPlannerInput,
@@ -446,6 +457,269 @@ assert.equal(selectedByClick.option_index, 0);
 renderRecommendationCards(cardHost, [], cardDoc);
 assert.ok(collectText(cardHost).includes("No suitable journeys"));
 
+// --- journey_view.js (Slice 4: all 16 timeline scenarios) ---
+const tlDoc = {
+  createElement(tag) {
+    const node = {
+      tag,
+      attrs: {},
+      children: [],
+      listeners: {},
+      hidden: false,
+      textContent: "",
+      setAttribute(k, v) { this.attrs[k] = String(v); if (k === "hidden") this.hidden = true; },
+      getAttribute(k) { return this.attrs[k] ?? null; },
+      appendChild(c) { this.children.push(c); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener(type, fn) { this.listeners[type] = fn; },
+      querySelector(sel) {
+        const matchAction = sel.match(/\[data-action="([^"]+)"\]/);
+        const walk = (n) => {
+          if (!n || typeof n !== "object") return null;
+          if (matchAction && n.attrs && n.attrs["data-action"] === matchAction[1]) return n;
+          if (sel.startsWith("#") && n.attrs && n.attrs.id === sel.slice(1)) return n;
+          if (sel.startsWith(".") && n.attrs && String(n.attrs.class || "").split(/\s+/).includes(sel.slice(1))) return n;
+          for (const ch of n.children || []) {
+            const hit = walk(ch);
+            if (hit) return hit;
+          }
+          return null;
+        };
+        for (const ch of this.children || []) {
+          const hit = walk(ch);
+          if (hit) return hit;
+        }
+        return null;
+      },
+      querySelectorAll(sel) {
+        const hits = [];
+        const walk = (n) => {
+          if (!n || typeof n !== "object") return;
+          if (sel.startsWith(".") && n.attrs && String(n.attrs.class || "").split(/\s+/).includes(sel.slice(1))) hits.push(n);
+          const matchAttr = sel.match(/\[([^=]+)="([^"]+)"\]/);
+          if (matchAttr && n.attrs && n.attrs[matchAttr[1]] === matchAttr[2]) hits.push(n);
+          for (const ch of n.children || []) walk(ch);
+        };
+        for (const ch of this.children || []) walk(ch);
+        return hits;
+      },
+    };
+    return node;
+  },
+  createTextNode(text) { return { text: String(text) }; },
+};
+function collectAllText(node) {
+  if (!node) return "";
+  if (typeof node.text === "string") return node.text;
+  const own = typeof node.textContent === "string" && node.textContent ? [node.textContent] : [];
+  return [...own, ...(node.children || []).map(collectAllText)].join(" ");
+}
+
+// Pure formatter checks (distance, walk missing duration, service window extended GTFS hours, fare states)
+assert.equal(formatTimelineDistance(450), "450 m");
+assert.equal(formatTimelineDistance(1420), "1.4 km");
+assert.equal(formatTimelineDistance(null), "Walking distance unavailable");
+assert.equal(formatTimelineMinutes(null), null);
+assert.equal(formatTimelineMinutes(NaN), null);
+assert.equal(formatTimelineWalkMeta(450, null, "ESTIMATED").text, "450 m · Walking duration unavailable");
+assert.equal(formatTimelineWalkMeta(null, null, "UNAVAILABLE").text, "Walking distance and duration unavailable");
+assert.equal(formatServiceWindow({ first_departure: "06:00:00", last_departure: "25:30:00", is_estimated: true }), "Recorded service window: 06:00–25:30 (estimated)");
+assert.deepEqual(formatTimelineFare("UNAVAILABLE", 0, null), { text: "Fare unavailable", chipClass: "fare-chip fare-chip-unavailable" });
+assert.deepEqual(formatTimelineFare("PROVISIONAL", "10.00", null), { text: "₹10.00 (estimated fare)", chipClass: "fare-chip fare-chip-provisional" });
+assert.deepEqual(formatTimelineFare("VERIFIED", "15.00", null), { text: "₹15.00 (verified)", chipClass: "fare-chip fare-chip-verified" });
+
+// 1, 7, 10, 11, 16: Direct journey with access walk, ride (with expandable intermediate stops), egress walk, unavailable fare, zero raw IDs
+const tlHost = tlDoc.createElement("section");
+const directJourney = {
+  plan_id: "plan-secret-99",
+  option_index: 0,
+  total_duration_min: 44,
+  fare_status: "UNAVAILABLE",
+  total_fare_inr: null,
+  summary: {
+    duration_available: true,
+    duration_label: "44 min (estimated)",
+    walk_status: "AVAILABLE",
+    walk_label: "1.0 km walk (13 min)",
+    transfer_count: 0,
+    transfer_label: "Direct",
+    fare_status: "UNAVAILABLE",
+    fare_label: "Fare unavailable",
+    schedule_note: "Frequency-based estimate; live arrival times unavailable.",
+  },
+  legs: [
+    { leg_type: "ACCESS_WALK", from_label: "Paldi Cross Road", to_stop_id: "AMC_101", to_stop_name: "Paldi Bus Stand", distance_m: 260, duration_min: 3.47, duration_status: "ESTIMATED", provenance: "osm_valhalla_pedestrian" },
+    {
+      leg_type: "RIDE", mode_id: "AMTS", mode_label: "AMTS", route_id: "136-1", route_code: "136", display_label: "AMTS 136",
+      boarding_stop_id: "AMC_101", boarding_stop_name: "Paldi Bus Stand",
+      alighting_stop_id: "AMC_202", alighting_stop_name: "Gujarat University",
+      stops_count: 3, duration_min: 21, duration_complete: true, duration_basis: "scheduled", wait_min: 9.5,
+      fare_status: "UNAVAILABLE", fare_inr: null, is_estimated: true,
+      service_window: { first_departure: "06:00:00", last_departure: "22:00:00", is_estimated: true },
+      intermediate_stops: [
+        { stop_id: "AMC_150", stop_name: "Nehru Nagar", stop_sequence: 2 },
+        { stop_id: "AMC_151", stop_name: "Panjrapole", stop_sequence: 3 },
+      ],
+    },
+    { leg_type: "EGRESS_WALK", from_stop_id: "AMC_202", from_stop_name: "Gujarat University", to_label: "University Library", distance_m: 740, duration_min: 9.87, duration_status: "ESTIMATED", provenance: "osm_valhalla_pedestrian" },
+  ],
+};
+let backed = false;
+assert.equal(renderJourneyTimeline(tlHost, directJourney, tlDoc, { onBack: () => { backed = true; } }), true);
+const directTxt = collectAllText(tlHost);
+assert.ok(directTxt.includes("Walk to Paldi Bus Stand"));
+assert.ok(directTxt.includes("AMTS 136"));
+assert.ok(directTxt.includes("Paldi Bus Stand"));
+assert.ok(directTxt.includes("Gujarat University"));
+assert.ok(directTxt.includes("Ride 3 stops"));
+assert.ok(directTxt.includes("Walk to University Library"));
+assert.ok(directTxt.includes("Fare unavailable"));
+assert.equal(directTxt.includes("₹0"), false);
+assert.equal(directTxt.includes("AMC_101"), false);
+assert.equal(directTxt.includes("AMC_150"), false);
+assert.equal(directTxt.includes("AMC_202"), false);
+assert.equal(directTxt.includes("136-1"), false);
+assert.equal(directTxt.includes("plan-secret-99"), false);
+assert.equal(directTxt.includes("osm_valhalla_pedestrian"), false);
+
+// 11: Expand / collapse intermediate stops
+const toggleBtn = tlHost.querySelector(".timeline-stops-toggle");
+const stopList = tlHost.querySelector("#timeline-stops-leg-2");
+assert.ok(toggleBtn && stopList);
+assert.equal(toggleBtn.getAttribute("aria-expanded"), "false");
+assert.equal(stopList.hidden, true);
+toggleBtn.listeners.click();
+assert.equal(toggleBtn.getAttribute("aria-expanded"), "true");
+assert.equal(stopList.hidden, false);
+assert.ok(collectAllText(toggleBtn).includes("Hide 2 intermediate stops"));
+toggleBtn.listeners.click();
+assert.equal(toggleBtn.getAttribute("aria-expanded"), "false");
+assert.equal(stopList.hidden, true);
+tlHost.querySelector('[data-action="back-to-recommendations"]').listeners.click();
+assert.equal(backed, true);
+
+// 2, 3, 8: Multimodal journey with same-stop transfer & provisional fare (NO walking instruction on same-stop transfer)
+const sameStopJourney = {
+  plan_id: "plan-mm-1", option_index: 1,
+  summary: { duration_label: "58 min (estimated)", duration_available: true, walk_label: "1.4 km walk (18 min)", transfer_label: "1 transfer", fare_status: "PROVISIONAL", fare_label: "₹10.00 (estimated fare)" },
+  legs: [
+    { leg_type: "RIDE", mode_id: "AMTS", mode_label: "AMTS", route_code: "135", display_label: "AMTS 135", boarding_stop_id: "AMC_1", boarding_stop_name: "Kalupur", alighting_stop_id: "AMC_55", alighting_stop_name: "Geeta Mandir", stops_count: 4, intermediate_stops: [], duration_complete: true, duration_min: 18, fare_status: "UNAVAILABLE" },
+    { leg_type: "TRANSFER", transfer_kind: "SAME_STOP", is_walking_transfer: false, transfer_stop_id: "AMC_55", transfer_stop_name: "Geeta Mandir", from_route_label: "AMTS 135", to_route_label: "BRTS 2D-OI", wait_min: 8.2 },
+    { leg_type: "RIDE", mode_id: "BRTS", mode_label: "BRTS", route_code: "2D-OI", display_label: "BRTS 2D-OI", boarding_stop_id: "AMC_55", boarding_stop_name: "Geeta Mandir", alighting_stop_id: "AMC_88", alighting_stop_name: "LD Engg", stops_count: 1, intermediate_stops: [], duration_complete: true, duration_min: 20, fare_status: "PROVISIONAL", fare_inr: "10.00" },
+  ],
+};
+assert.equal(renderJourneyTimeline(tlHost, sameStopJourney, tlDoc), true);
+const mmTxt = collectAllText(tlHost);
+assert.ok(mmTxt.includes("Same-stop transfer · No street walk required"));
+assert.equal(mmTxt.includes("Verified walking transfer"), false);
+assert.ok(mmTxt.includes("Change from AMTS 135 to BRTS 2D-OI"));
+assert.ok(mmTxt.includes("₹10.00 (estimated fare)"));
+// 10: stops_count > 1 with empty intermediate_stops shows unavailable note and NO toggle button
+assert.equal(tlHost.querySelector(".timeline-stops-toggle"), null);
+assert.ok(mmTxt.includes("Intermediate stop list unavailable."));
+assert.equal(mmTxt.includes("AMC_55"), false);
+
+// 4, 5, 6, 9: Verified walking transfer, missing walk duration, missing total duration, verified fare
+const walkXferJourney = {
+  plan_id: "plan-wx", option_index: 0,
+  total_duration_min: null,
+  summary: { duration_available: false, duration_label: "Timing unavailable", walk_status: "UNAVAILABLE", transfer_count: 1, transfer_label: "1 transfer", fare_status: "VERIFIED", total_fare_inr: "20.00" },
+  legs: [
+    { leg_type: "ACCESS_WALK", from_label: "Home", to_stop_name: "Stop A", distance_m: 320, duration_min: null, duration_status: "ESTIMATED" },
+    { leg_type: "RIDE", mode_id: "METRO", mode_label: "Ahmedabad Metro", route_name: "Blue Line", display_label: "Ahmedabad Metro · Blue Line", boarding_stop_name: "Stop A", alighting_stop_name: "Stop B", stops_count: 2, duration_complete: false, duration_min: null, intermediate_stops: [] },
+    { leg_type: "TRANSFER", transfer_kind: "VERIFIED_WALK", is_walking_transfer: true, transfer_stop_name: "Stop B", to_stop_name: "Stop C", from_route_label: "Ahmedabad Metro · Blue Line", to_route_label: "BRTS 4U", transfer_walk_m: 180, transfer_walk_min: 2.4, wait_min: null },
+    { leg_type: "RIDE", mode_id: "BRTS", mode_label: "BRTS", route_code: "4U", display_label: "BRTS 4U", boarding_stop_name: "Stop C", alighting_stop_name: "Stop D", stops_count: 1, duration_complete: true, duration_min: 10, fare_status: "VERIFIED", fare_inr: "20.00", intermediate_stops: [] },
+  ],
+};
+assert.equal(renderJourneyTimeline(tlHost, walkXferJourney, tlDoc), true);
+const wxTxt = collectAllText(tlHost);
+assert.ok(wxTxt.includes("Timing unavailable"));
+assert.ok(wxTxt.includes("Walking distance unavailable"));
+assert.ok(wxTxt.includes("320 m · Walking duration unavailable"));
+assert.ok(wxTxt.includes("Verified walking transfer · 180 m · 2 min (estimated)"));
+assert.ok(wxTxt.includes("Transfer from Stop B to Stop C"));
+assert.ok(wxTxt.includes("₹20.00 (verified)"));
+assert.ok(wxTxt.includes("Wait time unavailable"));
+assert.equal(/\b0 min\b/.test(wxTxt), false);
+
+// 12 & 13: Missing & invalid selected journey
+assert.equal(renderJourneyTimeline(tlHost, null, tlDoc), false);
+assert.ok(collectAllText(tlHost).includes("Journey details unavailable"));
+assert.equal(renderJourneyTimeline(tlHost, { plan_id: "x", legs: [] }, tlDoc), false);
+assert.ok(collectAllText(tlHost).includes("Journey steps unavailable"));
+
+// 15: Safe rendering of unexpected HTML/script strings (renders as literal text node, never interpreted)
+assert.equal(renderJourneyTimeline(tlHost, {
+  plan_id: "plan-xss", option_index: 0,
+  legs: [{ leg_type: "RIDE", mode_id: "AMTS", display_label: "AMTS <script>alert(1)</script>", boarding_stop_name: "<img src=x onerror=alert(2)>", alighting_stop_name: null, stops_count: 1, intermediate_stops: [] }],
+}, tlDoc), true);
+const xssTxt = collectAllText(tlHost);
+assert.ok(xssTxt.includes("<script>alert(1)</script>"));
+assert.ok(xssTxt.includes("<img src=x onerror=alert(2)>"));
+assert.ok(xssTxt.includes("Stop name unavailable"));
+
+// 14: Browser back navigation & direct #journey-details load inside initPlannerPage
+const winListeners = {};
+const docListeners = {};
+const pushedStates = [];
+let backCalled = 0;
+const mockWindow = {
+  location: { pathname: "/planner.html", search: "", hash: "#journey-details" },
+  history: {
+    state: null,
+    pushState(state, _t, url) { pushedStates.push({ state, url }); this.state = state; mockWindow.location.hash = url; },
+    replaceState(state, _t, url) { this.state = state; mockWindow.location.hash = url.includes("#") ? url.slice(url.indexOf("#")) : ""; },
+    back() { backCalled += 1; this.state = null; mockWindow.location.hash = ""; (winListeners.popstate || []).forEach((fn) => fn({ state: null })); },
+  },
+  addEventListener(type, fn) { (winListeners[type] ||= []).push(fn); },
+  scrollTo() {},
+};
+const navOverview = tlDoc.createElement("div");
+const navDetail = tlDoc.createElement("section");
+navDetail.hidden = true;
+const navResults = tlDoc.createElement("div");
+const navForm = tlDoc.createElement("form");
+const mockSubmit = tlDoc.createElement("button");
+mockSubmit.disabled = false;
+mockSubmit.textContent = "Compare journeys";
+navForm.prepend = () => {};
+navForm.querySelector = (s) => (s === 'button[type="submit"]' ? mockSubmit : null);
+navForm.querySelectorAll = () => [];
+const navDoc = {
+  defaultView: mockWindow,
+  createElement: tlDoc.createElement.bind(tlDoc),
+  createTextNode: tlDoc.createTextNode.bind(tlDoc),
+  addEventListener(type, fn) { (docListeners[type] ||= []).push(fn); },
+  dispatchEvent(ev) { (docListeners[ev.type] || []).forEach((fn) => fn(ev)); },
+  querySelector(sel) {
+    if (sel === "main form.form-panel") return navForm;
+    if (sel === "#recommendations-list") return navResults;
+    if (sel === "#planner-overview") return navOverview;
+    if (sel === "#journey-detail-view") return navDetail;
+    return null;
+  },
+};
+initPlannerPage(navDoc, { get: async () => ({ stops: [] }), post: async () => ({}) });
+// Direct load on #journey-details never shows a blank page or trusts URL data
+assert.equal(navDetail.hidden, false);
+assert.equal(navOverview.hidden, true);
+assert.ok(collectAllText(navDetail).includes("No active journey was selected"));
+// Popstate back to planner overview restores search view cleanly
+mockWindow.location.hash = "";
+(winListeners.popstate || []).forEach((fn) => fn({ state: null }));
+assert.equal(navDetail.hidden, true);
+assert.equal(navOverview.hidden, false);
+// Stale/tampered journey-selected event never renders arbitrary journey objects
+navDoc.dispatchEvent({ type: "routify:journey-selected", detail: { journey: directJourney } });
+assert.equal(navDetail.hidden, false);
+assert.ok(collectAllText(navDetail).includes("no longer current"));
+// Navigating back clears detail state cleanly
+navDetail.querySelector('[data-action="back-to-recommendations"]').listeners.click();
+assert.equal(navDetail.hidden, true);
+assert.equal(navOverview.hidden, false);
+assert.equal(pushedStates.length, 0);
+assert.equal(backCalled, 0);
+
 const sampleStops = [
   { stop_id: "ST-1", stop_name: "Alpha Gate", mode_id: "BRTS", zone_code: "Z1", data_origin: "gtfs_community" },
   { stop_id: "ST-2", stop_name: "Beta Station", mode_id: "METRO", zone_code: "Z2", data_origin: "official" },
@@ -542,7 +816,8 @@ class FrontendJsTests(unittest.TestCase):
         if not self.node:
             self.skipTest("node binary not available for ES6 behavior checks")
         proc = subprocess.run(
-            [self.node, "--input-type=module", "-e", NODE_BEHAVIOR_SCRIPT],
+            [self.node, "--input-type=module"],
+            input=NODE_BEHAVIOR_SCRIPT,
             cwd=str(ROOT),
             capture_output=True,
             text=True,

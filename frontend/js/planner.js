@@ -10,6 +10,7 @@
  */
 
 import { apiDelete, apiGet, apiPost } from "./api.js";
+import { renderJourneyTimeline, renderJourneyUnavailableState } from "./journey_view.js";
 import {
   applyFieldErrors,
   clearFormErrors,
@@ -592,6 +593,9 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
   const walkSummaryNote = doc.querySelector("#walk-summary-note");
   const selectedNotice = doc.querySelector("#selected-journey-notice");
   const omittedBox = doc.querySelector("#omitted-categories-box");
+  const overviewSection = doc.querySelector("#planner-overview");
+  const detailView = doc.querySelector("#journey-detail-view");
+  const win = doc.defaultView ?? globalThis.window;
 
   const originSearchInput = form.querySelector("#origin-location-search");
   const originSearchBtn = form.querySelector("#origin-search-btn");
@@ -625,9 +629,147 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
   let currentPlanResponse = null;
   let selectedJourney = null;
 
+  const getActiveEndpointLabels = () => ({
+    originLabel: inputMode === "LOCATION"
+      ? (originLocation?.label || "")
+      : (originSelect?.selectedOptions?.[0]?.textContent?.replace(/\s*\([^)]*\)\s*$/, "") || ""),
+    destinationLabel: inputMode === "LOCATION"
+      ? (destinationLocation?.label || "")
+      : (destSelect?.selectedOptions?.[0]?.textContent?.replace(/\s*\([^)]*\)\s*$/, "") || ""),
+  });
+
+  const showOverview = ({ focusReturn = false } = {}) => {
+    if (detailView) {
+      detailView.hidden = true;
+      detailView.replaceChildren();
+    }
+    if (overviewSection) {
+      overviewSection.hidden = false;
+    }
+    if (focusReturn) {
+      const resultsHeading = doc.querySelector("#results-title");
+      resultsHeading?.scrollIntoView?.({ block: "start" });
+    }
+    // Keep Leaflet map sized properly after toggling visibility.
+    if (mapInstance && typeof mapInstance.invalidateSize === "function") {
+      globalThis.setTimeout?.(() => mapInstance.invalidateSize(), 50);
+    }
+  };
+
+  const handleBackFromDetails = () => {
+    if (win?.history?.state?.routifyView === "journey-detail" && typeof win.history.back === "function") {
+      win.history.back();
+      return;
+    }
+    if (win?.location?.hash === "#journey-details" && typeof win.history?.replaceState === "function") {
+      win.history.replaceState(null, "", `${win.location.pathname}${win.location.search}`);
+    }
+    showOverview({ focusReturn: true });
+  };
+
+  const showDetailUnavailable = (title, message) => {
+    if (!detailView) return;
+    if (overviewSection) overviewSection.hidden = true;
+    detailView.hidden = false;
+    renderJourneyUnavailableState(
+      detailView,
+      {
+        title,
+        message,
+        backLabel: "Back to journey planner",
+        onBack: handleBackFromDetails,
+      },
+      doc,
+    );
+    doc.querySelector("#journey-detail-heading")?.focus?.();
+    win?.scrollTo?.(0, 0);
+  };
+
+  const openDetailView = (validatedJourney, { pushHistory = true } = {}) => {
+    if (!detailView) return;
+    const labels = getActiveEndpointLabels();
+    if (overviewSection) overviewSection.hidden = true;
+    detailView.hidden = false;
+    const rendered = renderJourneyTimeline(detailView, validatedJourney, doc, {
+      onBack: handleBackFromDetails,
+      onSaveHistory: saveHistory,
+      onSaveFavourite: saveFavourite,
+      originLabel: labels.originLabel,
+      destinationLabel: labels.destinationLabel,
+    });
+    if (pushHistory && rendered && typeof win?.history?.pushState === "function") {
+      // Store only lookup pointers — never full journey objects or untrusted data in URL/state.
+      win.history.pushState(
+        {
+          routifyView: "journey-detail",
+          planId: validatedJourney.plan_id,
+          optionIndex: validatedJourney.option_index,
+        },
+        "",
+        "#journey-details",
+      );
+    }
+    doc.querySelector("#journey-detail-heading")?.focus?.();
+    win?.scrollTo?.(0, 0);
+  };
+
+  if (detailView && typeof doc.addEventListener === "function") {
+    doc.addEventListener("routify:journey-selected", (event) => {
+      const candidate = event?.detail?.journey;
+      const validated = selectJourneyFromResponse(
+        currentPlanResponse,
+        candidate?.plan_id,
+        candidate?.option_index,
+      );
+      if (!validated) {
+        showDetailUnavailable(
+          "Journey details unavailable",
+          "This journey is no longer current. Please plan your journey again to view step-by-step details.",
+        );
+        return;
+      }
+      openDetailView(validated, { pushHistory: true });
+    });
+  }
+
+  if (detailView && typeof win?.addEventListener === "function") {
+    win.addEventListener("popstate", (event) => {
+      const state = event?.state;
+      const wantsDetail = state?.routifyView === "journey-detail" || win.location?.hash === "#journey-details";
+      if (!wantsDetail) {
+        showOverview({ focusReturn: true });
+        return;
+      }
+      const validated = selectJourneyFromResponse(
+        currentPlanResponse,
+        state?.planId,
+        state?.optionIndex,
+      );
+      if (!validated) {
+        showDetailUnavailable(
+          "Journey details unavailable",
+          "This journey selection is missing or expired. Please plan your journey again to view step-by-step details.",
+        );
+        return;
+      }
+      openDetailView(validated, { pushHistory: false });
+    });
+
+    // Direct navigation to planner.html#journey-details never trusts URL data or shows a blank screen.
+    if (win.location?.hash === "#journey-details") {
+      showDetailUnavailable(
+        "Journey details unavailable",
+        "No active journey was selected. Please enter your origin and destination to plan a journey first.",
+      );
+    }
+  }
+
   const clearRenderedResults = (message = "Endpoints changed. Click Compare journeys to update recommendations.") => {
     currentPlanResponse = null;
     selectedJourney = null;
+    if (detailView && !detailView.hidden) {
+      showOverview();
+    }
     resultsList.replaceChildren(
       createEl("div", { class: "rec-empty" }, message, doc),
     );
@@ -1099,11 +1241,13 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
         selectedJourney = validated;
         if (selectedNotice) {
           const routeLabel = buildRouteSequenceTokens(validated).filter((t) => t.kind !== "walk").map((t) => t.label).join(" → ") || "Selected journey";
-          selectedNotice.textContent = `Selected: ${routeLabel} (${formatCommuterDuration(validated)}). Step-by-step journey details will appear in the dedicated timeline view.`;
+          selectedNotice.textContent = `Opened journey details for ${routeLabel} (${formatCommuterDuration(validated)}).`;
           selectedNotice.hidden = false;
         }
         if (typeof doc.dispatchEvent === "function" && typeof globalThis.CustomEvent === "function") {
           doc.dispatchEvent(new globalThis.CustomEvent("routify:journey-selected", { detail: { journey: validated } }));
+        } else if (detailView) {
+          openDetailView(validated, { pushHistory: true });
         }
       };
 
