@@ -47,6 +47,10 @@
   - Verify the shared CSS includes tablet/mobile breakpoints, keyboard focus styling and reduced-motion handling.
   - Audit for prohibited frameworks, excluded features and demographic account categories.
   - Visually inspect representative pages at desktop and mobile widths when a browser runtime is available; unavailable browser access must be reported and must not be claimed as a visual pass.
+- **Phase 11 Vanilla ES6 Module Tests (`tests/test_frontend_js.py`):**
+  - Confirm all seven ES6 modules exist under `frontend/js/` with zero `package.json` or `node_modules` artifacts.
+  - Verify relative ES6 imports resolve, with zero third-party JS frameworks, zero unsafe DOM sinks (`innerHTML`, `eval`, etc.), zero `localStorage`/`sessionStorage` token storage, and zero fabricated transit datasets.
+  - Run `node --check` syntax verification and executable ESM assertions against `api.js`, `auth.js`, `planner.js`, `directory.js`, and `admin.js` (when a local `node` binary is present; zero Node runtime dependency).
 - **HTTP Prototype Security Tests (`tests/test_api_integration.py`):**
   - Default bind address verified as `127.0.0.1` (localhost-only).
   - Oversized payloads exceeding configured `Content-Length` limit rejected with `413 Payload Too Large`.

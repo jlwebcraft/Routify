@@ -382,12 +382,12 @@ All `P10-T01` through `P10-T07` verified.
 - **Prerequisites:** Phase 10 complete.
 
 ### Tasks
-- [ ] `P11-T01`: Implement `frontend/js/api.js` ES6 `fetch` wrapper with structured JSON error handling, `credentials: 'same-origin'`, and `X-CSRF-Token` header support.
-- [ ] `P11-T02`: Implement `frontend/js/auth.js` for registration, login, logout, profile updates, and preference weight validation (weights sum check & positive walk limits; zero `commuter_type` logic).
-- [ ] `P11-T03`: Implement `frontend/js/planner.js` for origin/destination stop autocomplete, `origin != destination` validation, displaying route alternatives, segment breakdown, duration, walking distance, waiting time, transfers, estimated expenses, and saving to history/favourites.
-- [ ] `P11-T04`: Implement `frontend/js/directory.js` for AMTS/BRTS/Metro stop filtering, corridor/section sequence display, and nearby connection lookup.
-- [ ] `P11-T05`: Implement `frontend/js/admin.js` for role-gated transport-data CRUD form validation and audit-friendly error messages.
-- [ ] `P11-T06`: Verify zero third-party JS frameworks (`React`, `Node.js` runtime dependencies) and clean browser console execution.
+- [x] `P11-T01`: Implement `frontend/js/api.js` ES6 `fetch` wrapper with structured JSON error handling, `credentials: 'same-origin'`, and `X-CSRF-Token` header support.
+- [x] `P11-T02`: Implement `frontend/js/auth.js` for registration, login, logout, profile updates, and preference weight validation (weights sum check & positive walk limits; zero `commuter_type` logic).
+- [x] `P11-T03`: Implement `frontend/js/planner.js` for origin/destination stop autocomplete, `origin != destination` validation, displaying route alternatives, segment breakdown, duration, walking distance, waiting time, transfers, estimated expenses, and saving to history/favourites.
+- [x] `P11-T04`: Implement `frontend/js/directory.js` for AMTS/BRTS/Metro stop filtering, corridor/section sequence display, and nearby connection lookup.
+- [x] `P11-T05`: Implement `frontend/js/admin.js` for role-gated transport-data CRUD form validation and audit-friendly error messages.
+- [x] `P11-T06`: Verify zero third-party JS frameworks (`React`, `Node.js` runtime dependencies) and clean browser console execution.
 
 ### Expected Files & Deliverables
 - `frontend/js/*.js`

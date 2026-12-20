@@ -29,6 +29,8 @@ class TemplateParser(HTMLParser):
         self.labels: set[str] = set()
         self.local_links: list[str] = []
         self.tags: list[str] = []
+        self.scripts: list[dict[str, str | None]] = []
+        self.body_page: str | None = None
         self.h1_count = 0
         self.errors: list[str] = []
 
@@ -37,6 +39,10 @@ class TemplateParser(HTMLParser):
         self.tags.append(tag)
         if tag == "h1":
             self.h1_count += 1
+        if tag == "body":
+            self.body_page = values.get("data-page")
+        if tag == "script":
+            self.scripts.append(values)
         if "id" in values and values["id"]:
             identifier = values["id"]
             if identifier in self.ids:
@@ -97,7 +103,10 @@ class FrontendTemplateTests(unittest.TestCase):
                 for link in parser.local_links:
                     target = (FRONTEND / link.split("#", 1)[0]).resolve()
                     self.assertTrue(target.is_file(), f"broken local link {link} in {name}")
-                self.assertNotIn("<script", markup.lower())
+                self.assertEqual(parser.scripts, [{"type": "module", "src": "js/main.js"}],
+                                 f"unexpected script tags in {name}: {parser.scripts}")
+                self.assertTrue(parser.body_page, f"missing data-page on body in {name}")
+                self.assertTrue((FRONTEND / "js" / "main.js").is_file())
 
     def test_labels_reference_existing_unique_controls(self) -> None:
         for name, path in self.pages.items():
@@ -125,6 +134,7 @@ class FrontendTemplateTests(unittest.TestCase):
         self.assertIn('name="full_name"', registration)
         self.assertIn('name="email"', registration)
         self.assertIn('name="password"', registration)
+        self.assertIn('name="confirm_password"', registration)
         self.assertNotIn('name="role"', registration)
         for field in ("weight_duration", "weight_cost", "weight_walking", "weight_transfers", "weight_stability"):
             self.assertIn(f'name="{field}"', profile)
