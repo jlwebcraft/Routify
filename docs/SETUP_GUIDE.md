@@ -66,9 +66,33 @@ Load audited processed transit datasets into `routify_db` via `src/routify/db/lo
 
 ## 5. Launching the Interfaces
 
-### A. Commuter & Admin Web Prototype (`127.0.0.1:8000`)
+### A. Supported Full-Application Runtime (`http://127.0.0.1:8000/`)
 
-Serves both `frontend/` and `/api/*` using Python's stdlib `ThreadingHTTPServer`:
+The Phase 12 Python server (`python -m routify.api.server`) is the **single supported integrated runtime** — it serves both `frontend/` and `/api/*` on the same origin (`http://127.0.0.1:8000/`), which preserves `HttpOnly; SameSite=Lax` cookies, `X-CSRF-Token` validation, and strict same-origin `fetch` calls with no CORS needed.
+
+> **Why VS Code Live Server (`http://127.0.0.1:5500/`) is NOT supported:** Live Server serves static HTML/CSS/JS files only. Relative `/api/*` requests from port `5500` return `404`/`405` instead of reaching the Python API on port `8000`, breaking registration, login, stop loading, and journey planning. Always open **`http://127.0.0.1:8000/`**.
+
+Use the standardized PowerShell lifecycle scripts (from `C:\Programming\SEM3\Routify`):
+
+```powershell
+# Start independently in background (checks PostgreSQL, reuses healthy instance, returns immediately)
+.\scripts\start_routify.ps1
+
+# Check PostgreSQL, API process, frontend, stop API, and same-origin contract
+.\scripts\check_routify.ps1
+
+# Stop only the verified Routify API process on port 8000
+.\scripts\stop_routify.ps1
+```
+
+Inspect server logs (Git-ignored under `logs/`):
+
+```powershell
+Get-Content .\logs\routify_server.log -Tail 50
+Get-Content .\logs\routify_server.err.log -Tail 50
+```
+
+Manual foreground launch (alternative):
 
 ```powershell
 $env:PYTHONPATH = "src"
@@ -82,6 +106,8 @@ Open `http://127.0.0.1:8000/`. *(Academic localhost prototype only — do not ex
 ```powershell
 python -m http.server 8766 --bind 127.0.0.1 --directory frontend
 ```
+
+*(Static layout preview only — authentication, stop loading, and journey planning do not work on port `8766` or `5500`.)*
 
 ### C. Streamlit Analytics Dashboard
 
