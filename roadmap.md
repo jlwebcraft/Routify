@@ -306,12 +306,12 @@ All `P07-T01` through `P07-T06` are implemented and verified.
 - **Prerequisites:** Phase 7 complete.
 
 ### Tasks
-- [ ] `P08-T01`: Implement `src/routify/viz/charts.py` with consistent figure styling, non-interactive `Agg` backend safety, clear axis units (`minutes`, `₹ INR`, `meters`), and mandatory series provenance badges (`Scheduled` / `Headway-Estimated` / `Synthetic` / `Measured`).
-- [ ] `P08-T02`: Create journey breakdown stacked bar chart separating `Scheduled Ride`, `Headway-Estimated Wait`, and `Estimated Walk` components across route alternatives.
-- [ ] `P08-T03`: Create cost vs. duration Pareto scatter/tradeoff chart across AMTS, BRTS, Metro, and multimodal combinations with explicit basis subtitles.
-- [ ] `P08-T04`: Create peak vs. off-peak scheduled duration & headway-estimated waiting comparison grouped chart.
-- [ ] `P08-T05`: Create monthly expenditure comparison chart (Standard vs. Smart Card across configurable commute days) and `Heuristic Journey Stability Indicator` distribution plot (explicitly labeled heuristic/estimated; never blending synthetic runs into scheduled series unlabeled).
-- [ ] `P08-T06`: Write `tests/test_visualizations.py` verifying every chart function returns a valid `matplotlib.figure.Figure`, enforces series labels, and exports non-empty PNG output.
+- [x] `P08-T01`: Implement `src/routify/viz/charts.py` with consistent figure styling, non-interactive `Agg` backend safety, clear axis units (`minutes`, `₹ INR`, `meters`), and mandatory series provenance badges (`Scheduled` / `Headway-Estimated` / `Synthetic` / `Measured`).
+- [x] `P08-T02`: Create journey breakdown stacked bar chart separating `Scheduled Ride`, `Headway-Estimated Wait`, and `Estimated Walk` components across route alternatives.
+- [x] `P08-T03`: Create cost vs. duration Pareto scatter/tradeoff chart across AMTS, BRTS, Metro, and multimodal combinations with explicit basis subtitles.
+- [x] `P08-T04`: Create peak vs. off-peak scheduled duration & headway-estimated waiting comparison grouped chart.
+- [x] `P08-T05`: Create monthly expenditure comparison chart (Standard vs. Smart Card across configurable commute days) and `Heuristic Journey Stability Indicator` distribution plot (explicitly labeled heuristic/estimated; never blending synthetic runs into scheduled series unlabeled).
+- [x] `P08-T06`: Write `tests/test_visualizations.py` verifying every chart function returns a valid `matplotlib.figure.Figure`, enforces series labels, and exports non-empty PNG output.
 
 ### Expected Files & Deliverables
 - `src/routify/viz/charts.py`

@@ -172,3 +172,13 @@ Future Phase 7 APIs must:
 - delegate stability and composite scoring to Phase 6;
 - label scenarios separately without modifying ground truth or database measurement-type constraints;
 - avoid describing scheduled data, community GTFS, or heuristic indicators as measured performance.
+
+## 8. Phase 8 Visualizations
+
+`routify.viz` provides headless Matplotlib generators for caller-supplied analytics results and explicitly classified component inputs. The module attaches the Agg canvas directly and does not load datasets, calculate fares, infer missing values, or reinterpret scheduled/headway-estimated values as observed performance. Install the pinned dependency with `python -m pip install -r requirements.txt` (`matplotlib==3.10.0`).
+
+The chart functions are `plot_journey_breakdown`, `plot_cost_duration_tradeoff`, `plot_peak_offpeak_comparison`, `plot_monthly_expenditure`, and `plot_stability_distribution`. They preserve route/group labels, explicit measurement types, source provenance, analyst-defined peak-window framing, and fare status. Labels state minutes or INR. Missing duration or fare values are annotated as unavailable and are never replaced with zero. Fare totals continue to come from P07-T03 `ExpenditureResult` values; the chart does not infer smart-card discounts. Stability observations must be Phase 6 heuristic indicators and are labeled estimated, not empirical reliability or live-delay prediction.
+
+The journey breakdown accepts explicit `Scheduled Ride`, `Headway-Estimated Wait`, and `Estimated Walk` components because the integrated journey plan does not retain enough per-service wait basis to reconstruct this breakdown safely. Callers must supply those component values and their classification; the chart does not derive them from aggregate journey duration. Likewise, cost-duration points are caller-resolved pairs with explicit fare status and measurement type.
+
+Visualization contract tests use synthetic fixtures whose provenance is visibly marked `synthetic:test_visualizations`; those fixtures are not claims about actual Ahmedabad transit performance. Run them with `python -m unittest discover -s tests -p "test_visualizations.py" -v`. The tests render each chart to a non-empty PNG in a temporary directory.
