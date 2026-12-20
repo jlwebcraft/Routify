@@ -553,6 +553,143 @@ class TestLocationPlannerAPIIntegration(unittest.TestCase):
         # R2 (20.04 min) must NOT be labelled FASTEST!
         self.assertFalse(any(r["route_ids"] == ["R2"] and r["recommendation_category"] == "FASTEST" for r in sel.recommendations))
 
+    def test_fastest_precision_20_001_vs_20_004_and_exact_ties(self) -> None:
+        # 20.001 vs 20.004 both display as "20.0 min" and round to 20.00,
+        # but ONLY 20.001 may qualify as FASTEST at underlying calculation precision.
+        sel = select_recommendations([
+            {
+                "boarding_stop_id": "B1", "alighting_stop_id": "D1", "route_ids": ["R_SLOW"], "modes": ["BRTS"],
+                "transfer_stops": [], "transfer_count": 0, "total_duration_min": 20.004,
+                "total_fare_inr": None, "fare_status": "UNAVAILABLE", "composite_score": 95.0,
+            },
+            {
+                "boarding_stop_id": "B2", "alighting_stop_id": "D1", "route_ids": ["R_FAST"], "modes": ["BRTS"],
+                "transfer_stops": [], "transfer_count": 0, "total_duration_min": 20.001,
+                "total_fare_inr": None, "fare_status": "UNAVAILABLE", "composite_score": 80.0,
+            },
+        ])
+        by_cat = {r["recommendation_category"]: r for r in sel.recommendations}
+        self.assertEqual(by_cat["BEST_OVERALL"]["route_ids"], ["R_SLOW"])
+        self.assertEqual(by_cat["FASTEST"]["route_ids"], ["R_FAST"])
+
+        # Exact tie: 20.00 vs 20.00 — prefers distinct unselected journey without duplicating
+        sel_tie = select_recommendations([
+            {
+                "boarding_stop_id": "B1", "alighting_stop_id": "D1", "route_ids": ["R1"], "modes": ["BRTS"],
+                "transfer_stops": [], "transfer_count": 0, "total_duration_min": 20.00,
+                "total_fare_inr": None, "fare_status": "UNAVAILABLE", "composite_score": 90.0,
+            },
+            {
+                "boarding_stop_id": "B2", "alighting_stop_id": "D1", "route_ids": ["R2"], "modes": ["BRTS"],
+                "transfer_stops": [], "transfer_count": 0, "total_duration_min": 20.00,
+                "total_fare_inr": None, "fare_status": "UNAVAILABLE", "composite_score": 85.0,
+            },
+        ])
+        by_cat_tie = {r["recommendation_category"]: r for r in sel_tie.recommendations}
+        self.assertEqual(by_cat_tie["BEST_OVERALL"]["route_ids"], ["R1"])
+        self.assertEqual(by_cat_tie["FASTEST"]["route_ids"], ["R2"])
+        self.assertEqual(len({tuple(r["route_ids"]) for r in sel_tie.recommendations}), len(sel_tie.recommendations))
+
+    def test_fastest_three_durations_missing_nan_inf_and_multiple_equal_fastest(self) -> None:
+        # Three distinct durations (plus missing, NaN, Inf) — strictly picks 18.5
+        sel_3 = select_recommendations([
+            {
+                "boarding_stop_id": "B1", "alighting_stop_id": "D1", "route_ids": ["R_NONE"], "modes": ["BRTS"],
+                "transfer_stops": [], "transfer_count": 0, "total_duration_min": None,
+                "total_fare_inr": None, "fare_status": "UNAVAILABLE", "composite_score": 99.0,
+            },
+            {
+                "boarding_stop_id": "B2", "alighting_stop_id": "D1", "route_ids": ["R_NAN"], "modes": ["BRTS"],
+                "transfer_stops": [], "transfer_count": 0, "total_duration_min": float("nan"),
+                "total_fare_inr": None, "fare_status": "UNAVAILABLE", "composite_score": 98.0,
+            },
+            {
+                "boarding_stop_id": "B3", "alighting_stop_id": "D1", "route_ids": ["R_INF"], "modes": ["BRTS"],
+                "transfer_stops": [], "transfer_count": 0, "total_duration_min": float("inf"),
+                "total_fare_inr": None, "fare_status": "UNAVAILABLE", "composite_score": 97.0,
+            },
+            {
+                "boarding_stop_id": "B4", "alighting_stop_id": "D1", "route_ids": ["R_25"], "modes": ["BRTS"],
+                "transfer_stops": [], "transfer_count": 0, "total_duration_min": 25.0,
+                "total_fare_inr": None, "fare_status": "UNAVAILABLE", "composite_score": 80.0,
+            },
+            {
+                "boarding_stop_id": "B5", "alighting_stop_id": "D1", "route_ids": ["R_18"], "modes": ["BRTS"],
+                "transfer_stops": [], "transfer_count": 0, "total_duration_min": 18.5,
+                "total_fare_inr": None, "fare_status": "UNAVAILABLE", "composite_score": 75.0,
+            },
+            {
+                "boarding_stop_id": "B6", "alighting_stop_id": "D1", "route_ids": ["R_30"], "modes": ["BRTS"],
+                "transfer_stops": [], "transfer_count": 0, "total_duration_min": 30.0,
+                "total_fare_inr": None, "fare_status": "UNAVAILABLE", "composite_score": 70.0,
+            },
+        ])
+        by_cat = {r["recommendation_category"]: r for r in sel_3.recommendations}
+        self.assertEqual(by_cat["FASTEST"]["route_ids"], ["R_18"])
+
+        # All invalid (None, NaN, Inf) -> FASTEST strictly omitted
+        sel_bad = select_recommendations([
+            {
+                "boarding_stop_id": "B1", "alighting_stop_id": "D1", "route_ids": ["R_NONE"], "modes": ["BRTS"],
+                "transfer_stops": [], "transfer_count": 0, "total_duration_min": None,
+                "total_fare_inr": None, "fare_status": "UNAVAILABLE", "composite_score": 60.0,
+            },
+            {
+                "boarding_stop_id": "B2", "alighting_stop_id": "D1", "route_ids": ["R_NAN"], "modes": ["BRTS"],
+                "transfer_stops": [], "transfer_count": 0, "total_duration_min": float("nan"),
+                "total_fare_inr": None, "fare_status": "UNAVAILABLE", "composite_score": 55.0,
+            },
+            {
+                "boarding_stop_id": "B3", "alighting_stop_id": "D1", "route_ids": ["R_INF"], "modes": ["BRTS"],
+                "transfer_stops": [], "transfer_count": 0, "total_duration_min": float("inf"),
+                "total_fare_inr": None, "fare_status": "UNAVAILABLE", "composite_score": 50.0,
+            },
+        ])
+        self.assertIn("FASTEST", {o["category"] for o in sel_bad.omitted_categories})
+
+        # Multiple genuinely equal fastest journeys (3 equal at 22.0 min) — zero duplicates
+        sel_multi = select_recommendations([
+            {
+                "boarding_stop_id": "B1", "alighting_stop_id": "D1", "route_ids": ["RA"], "modes": ["BRTS"],
+                "transfer_stops": [], "transfer_count": 0, "total_duration_min": 22.0,
+                "total_fare_inr": None, "fare_status": "UNAVAILABLE", "composite_score": 90.0,
+            },
+            {
+                "boarding_stop_id": "B2", "alighting_stop_id": "D1", "route_ids": ["RB"], "modes": ["BRTS"],
+                "transfer_stops": [], "transfer_count": 0, "total_duration_min": 22.0,
+                "total_fare_inr": None, "fare_status": "UNAVAILABLE", "composite_score": 88.0,
+            },
+            {
+                "boarding_stop_id": "B3", "alighting_stop_id": "D1", "route_ids": ["RC"], "modes": ["BRTS"],
+                "transfer_stops": [], "transfer_count": 0, "total_duration_min": 22.0,
+                "total_fare_inr": None, "fare_status": "UNAVAILABLE", "composite_score": 86.0,
+            },
+        ])
+        ids = [tuple(r["route_ids"]) for r in sel_multi.recommendations]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(
+            {r["recommendation_category"]: r["route_ids"] for r in sel_multi.recommendations},
+            {"BEST_OVERALL": ["RA"], "FASTEST": ["RB"], "FEWEST_TRANSFERS": ["RC"]},
+        )
+
+    def test_valhalla_unavailable_uses_real_local_osm_footway_fallback_when_connected(self) -> None:
+        # Use a genuine connected pair from bundled data/processed/osm/osm_walking_nodes/edges.csv
+        # (edge from way 37574657: 440360609 -> 440360791, length 24.312 m)
+        local = LocalOsmWalkingGraph()
+        self.assertTrue(local.ensure_loaded())
+        origin = local._nodes[440360609]
+        dest = local._nodes[440360791]
+        router = PedestrianRouter(
+            min_interval_s=0.0,
+            post_fn=lambda _u, _b, _h, _t: (_ for _ in ()).throw(RuntimeError("valhalla down")),
+            local_graph=local,
+        )
+        walk = router.one_to_many(origin, [dest])[0]
+        self.assertTrue(walk.is_available)
+        self.assertEqual(walk.provenance, PROVENANCE_LOCAL_OSM)
+        self.assertAlmostEqual(walk.distance_m or 0.0, 24.312, delta=0.5)
+        self.assertEqual(walk.to_dict()["duration_method"], "routify_distance_over_speed_4_5_kmph")
+
 
 if __name__ == "__main__":
     unittest.main()

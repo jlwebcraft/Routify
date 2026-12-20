@@ -22,6 +22,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+import math
 from typing import Any
 
 MAX_RECOMMENDATIONS = 4
@@ -63,14 +64,14 @@ def _dedupe_key(alt: dict[str, Any]) -> tuple[Any, ...]:
 
 
 def _complete_duration(alt: dict[str, Any]) -> float | None:
-    dur = alt.get("total_duration_min")
+    dur = alt["_exact_total_duration_min"] if "_exact_total_duration_min" in alt else alt.get("total_duration_min")
     if dur is None or isinstance(dur, bool):
         return None
     try:
         val = float(dur)
     except (TypeError, ValueError):
         return None
-    return val if val >= 0.0 else None
+    return val if math.isfinite(val) and val >= 0.0 else None
 
 
 def _verified_fare(alt: dict[str, Any]) -> Decimal | None:
@@ -91,9 +92,10 @@ def _score(alt: dict[str, Any]) -> float:
     if raw is None or isinstance(raw, bool):
         return 0.0
     try:
-        return float(raw)
+        val = float(raw)
     except (TypeError, ValueError):
         return 0.0
+    return val if math.isfinite(val) else 0.0
 
 
 def _transfers(alt: dict[str, Any]) -> int | None:
@@ -185,9 +187,8 @@ def select_recommendations(
         )
     else:
         min_dur = min(_complete_duration(candidates[i]) for i in timed_indices if _complete_duration(candidates[i]) is not None)
-        min_dur_2dp = round(min_dur, 2)
-        # Prefer an unselected journey ONLY on an exact tie at 2-decimal display precision (never a slower route).
-        tied_fast = [i for i in timed_indices if round(_complete_duration(candidates[i]) or 0.0, 2) == min_dur_2dp]
+        # Only journeys equal to the true unrounded minimum duration qualify as FASTEST.
+        tied_fast = [i for i in timed_indices if _complete_duration(candidates[i]) == min_dur]
         tied_fast.sort(key=lambda i: (i in chosen_primary, -_score(candidates[i]), i))
         fast_idx = tied_fast[0]
         fast_dur = _complete_duration(candidates[fast_idx]) or 0.0
@@ -240,6 +241,7 @@ def select_recommendations(
     for idx in chosen_order[:max_results]:
         category, reason = chosen_primary[idx]
         enriched = dict(candidates[idx])
+        enriched.pop("_exact_total_duration_min", None)
         enriched["recommendation_category"] = category
         enriched["recommendation_label"] = _CATEGORY_LABELS[category]
         enriched["recommendation_reason"] = reason

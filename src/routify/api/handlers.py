@@ -1281,6 +1281,7 @@ class RoutifyAPIHandlers:
                 "primary_route_id": plan.route_ids[0] if plan.route_ids else None,
                 "route_ids": list(plan.route_ids),
                 "total_duration_min": total_dur,
+                "_exact_total_duration_min": plan.total_duration_min,
                 "total_walk_m": round(plan.walking_distance_m, 1),
                 "total_walk_min": round(plan.walking_duration_min, 2),
                 "total_wait_min": total_wait,
@@ -1719,6 +1720,7 @@ class RoutifyAPIHandlers:
                 "primary_route_id": plan.route_ids[0] if plan.route_ids else None,
                 "route_ids": list(plan.route_ids),
                 "total_duration_min": total_dur,
+                "_exact_total_duration_min": plan.total_duration_min,
                 "total_walk_m": round(plan.walking_distance_m, 2),
                 "total_walk_min": round(plan.walking_duration_min, 2),
                 "walk_status": PROVENANCE_SAME_STOP if plan.walking_distance_m == 0.0 else "AVAILABLE",
@@ -1753,6 +1755,8 @@ class RoutifyAPIHandlers:
             session.store_plan(plan_id, cache_entries)
 
         selection = select_recommendations(alternatives)
+        for alt in alternatives:
+            alt.pop("_exact_total_duration_min", None)
         return APIResponse(
             status=200,
             payload={
