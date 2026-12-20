@@ -139,6 +139,12 @@ class FrontendTemplateTests(unittest.TestCase):
         for field in ("weight_duration", "weight_cost", "weight_walking", "weight_transfers", "weight_stability"):
             self.assertIn(f'name="{field}"', profile)
         self.assertIn('name="uses_smart_card"', profile)
+        self.assertIn('data-action="logout"', profile)
+        self.assertIn('data-action="logout"', self.pages["admin.html"].read_text(encoding="utf-8").lower())
+        for name, path in self.pages.items():
+            if name != "admin.html":
+                with self.subTest(page=name):
+                    self.assertIn('href="profile.html"', path.read_text(encoding="utf-8").lower())
 
     def test_planner_exposes_approved_comparison_fields(self) -> None:
         planner = self.pages["planner.html"].read_text(encoding="utf-8")

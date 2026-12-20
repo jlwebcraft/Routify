@@ -104,15 +104,58 @@ function populateSelectOptions(select, stops, placeholder, doc) {
   }
 }
 
+export function formatRouteSummary(option = {}) {
+  const modeText = Array.isArray(option.modes) && option.modes.length > 0
+    ? option.modes.join(" + ")
+    : (option.route_summary ?? "Recorded path");
+  const routeIds = Array.isArray(option.route_ids)
+    ? option.route_ids.map((id) => String(id ?? "").trim()).filter(Boolean)
+    : [];
+  if (routeIds.length > 0) {
+    return `${modeText} · ${routeIds.join(" → ")}`;
+  }
+  return modeText;
+}
+
+export function formatTransferNote(option = {}) {
+  const stops = Array.isArray(option.transfer_stops)
+    ? option.transfer_stops.map((id) => String(id ?? "").trim()).filter(Boolean)
+    : [];
+  if (option.transfer_kind === "SAME_STOP" && stops.length > 0) {
+    const basis = option.transfer_time_basis === "BOARDING_HEADWAY_WAIT_ONLY"
+      ? " (boarding wait H/2 only)"
+      : "";
+    return `Same-stop transfer at ${stops.join(", ")}${basis}`;
+  }
+  if (option.transfer_kind === "DIRECT" || Number(option.transfer_count) === 0) {
+    return "Direct (no transfer)";
+  }
+  return "";
+}
+
+export function formatSegmentDetail(seg = {}) {
+  const modeText = seg.segment_type === "WALK"
+    ? "Walk (estimated)"
+    : `${seg.mode_id ?? "TRANSIT"} ${seg.route_code ?? seg.route_id ?? ""}`.trim();
+  const parts = [
+    `${modeText}: ${seg.from_stop_id} → ${seg.to_stop_id}`,
+    formatDuration(seg.duration_min),
+  ];
+  if (seg.wait_min !== null && seg.wait_min !== undefined && Number(seg.wait_min) > 0) {
+    parts.push(`Wait ${formatDuration(seg.wait_min)}`);
+  }
+  parts.push(formatDistance(seg.distance_m));
+  parts.push(`Basis: ${seg.duration_basis ?? "unspecified"}`);
+  return parts.join(" · ");
+}
+
 function renderSegmentList(segments, doc) {
   if (!Array.isArray(segments) || segments.length === 0) {
     return createEl("p", { class: "form-note" }, "No segment breakdown was provided.", doc);
   }
   const list = createEl("ol", { class: "segment-list" }, [], doc);
   for (const seg of segments) {
-    const modeText = seg.segment_type === "WALK" ? "Walk (estimated)" : `${seg.mode_id ?? "TRANSIT"} ${seg.route_code ?? seg.route_id ?? ""}`.trim();
-    const detail = `${modeText}: ${seg.from_stop_id} → ${seg.to_stop_id} · ${formatDuration(seg.duration_min)} · Wait ${formatDuration(seg.wait_min)} · ${formatDistance(seg.distance_m)} · Basis: ${seg.duration_basis ?? "unspecified"}`;
-    list.appendChild(createEl("li", {}, detail, doc));
+    list.appendChild(createEl("li", {}, formatSegmentDetail(seg), doc));
   }
   return list;
 }
@@ -131,9 +174,11 @@ export function renderJourneyAlternatives(tbody, alternatives, doc = globalThis.
     const recCell = createEl("td", {}, [
       createEl("span", { class: "role-tag" }, option.recommendation ?? option.label ?? "Option", doc),
     ], doc);
-    const routeSummary = Array.isArray(option.modes) ? option.modes.join(" + ") : (option.route_summary ?? "Recorded path");
+    const routeSummary = formatRouteSummary(option);
+    const transferNote = formatTransferNote(option);
     const routeCell = createEl("td", {}, [
       createEl("strong", {}, routeSummary, doc),
+      transferNote ? createEl("div", { class: "route-meta" }, transferNote, doc) : null,
       createEl("div", { class: "inline-actions" }, [
         createEl("button", { type: "button", class: "button button-secondary button-small", "data-action": "toggle-segments" }, "Segments", doc),
         handlers.onSaveHistory
@@ -150,6 +195,13 @@ export function renderJourneyAlternatives(tbody, alternatives, doc = globalThis.
         ? `${Number(option.heuristic_stability_indicator).toFixed(1)} / 100 (Estimated)`
         : "Unavailable";
 
+    const stabilityCell = createEl(
+      "td",
+      option.stability_label ? { title: String(option.stability_label) } : {},
+      stabilityText,
+      doc,
+    );
+
     const row = createEl("tr", {}, [
       recCell,
       routeCell,
@@ -158,7 +210,7 @@ export function renderJourneyAlternatives(tbody, alternatives, doc = globalThis.
       createEl("td", {}, formatDuration(option.total_wait_min), doc),
       createEl("td", {}, option.transfer_count ?? "Unavailable", doc),
       createEl("td", {}, formatFareDisplay(option.total_fare_inr, option.fare_status), doc),
-      createEl("td", {}, stabilityText, doc),
+      stabilityCell,
     ], doc);
 
     const detailRow = createEl("tr", { hidden: true, class: "segment-row" }, [

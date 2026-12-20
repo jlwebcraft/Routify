@@ -63,6 +63,9 @@ import {
   formatDistance,
   formatDuration,
   formatFareDisplay,
+  formatRouteSummary,
+  formatSegmentDetail,
+  formatTransferNote,
   validatePlannerInput,
 } from "./frontend/js/planner.js";
 import {
@@ -198,6 +201,51 @@ assert.equal(formatFareDisplay(15, "PROVISIONAL"), "₹15.00 (PROVISIONAL)");
 assert.equal(formatFareDisplay(20, "VERIFIED"), "₹20.00 (VERIFIED)");
 assert.equal(formatDuration(null), "Unavailable");
 assert.equal(formatDistance(undefined), "Unavailable");
+assert.equal(
+  formatRouteSummary({ modes: ["AMTS", "BRTS"], route_ids: ["151/2-1", "3E-MO"] }),
+  "AMTS + BRTS · 151/2-1 → 3E-MO",
+);
+assert.equal(
+  formatRouteSummary({ modes: ["BRTS"], route_ids: [] }),
+  "BRTS",
+);
+assert.equal(
+  formatTransferNote({
+    transfer_kind: "SAME_STOP",
+    transfer_stops: ["AMC_317"],
+    transfer_time_basis: "BOARDING_HEADWAY_WAIT_ONLY",
+  }),
+  "Same-stop transfer at AMC_317 (boarding wait H/2 only)",
+);
+assert.equal(
+  formatTransferNote({ transfer_kind: "DIRECT", transfer_count: 0, transfer_stops: [] }),
+  "Direct (no transfer)",
+);
+const segNoWait = formatSegmentDetail({
+  segment_type: "TRANSIT",
+  mode_id: "BRTS",
+  route_id: "12U-RO",
+  from_stop_id: "AMC_186",
+  to_stop_id: "AMC_7",
+  duration_min: 18.5,
+  wait_min: 0,
+  distance_m: 6200,
+  duration_basis: "scheduled",
+});
+assert.equal(segNoWait.includes("Wait "), false);
+assert.ok(segNoWait.includes("BRTS 12U-RO: AMC_186 → AMC_7"));
+const segWithWait = formatSegmentDetail({
+  segment_type: "TRANSIT",
+  mode_id: "BRTS",
+  route_id: "12U-RO",
+  from_stop_id: "AMC_186",
+  to_stop_id: "AMC_7",
+  duration_min: 18.5,
+  wait_min: 4.5,
+  distance_m: 6200,
+  duration_basis: "scheduled",
+});
+assert.ok(segWithWait.includes("Wait 4.5 min"));
 
 const sampleStops = [
   { stop_id: "ST-1", stop_name: "Alpha Gate", mode_id: "BRTS", zone_code: "Z1", data_origin: "gtfs_community" },
