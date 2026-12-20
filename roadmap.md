@@ -433,11 +433,11 @@ All `P12-T01` through `P12-T06` verified.
 - **Prerequisites:** Phase 12 complete.
 
 ### Tasks
-- [ ] `P13-T01`: Run complete Python unit & integration test suite (`tests/test_data_validation.py`, `test_database.py`, `test_oop_models.py`, `test_dsa.py`, `test_journey_engine.py`, `test_numpy_analytics.py`, `test_visualizations.py`, `test_dashboard_smoke.py`, `test_api_integration.py`).
-- [ ] `P13-T02`: Run security and scope audit: parameterized SQL check, HTTP prototype security controls (localhost bind, session expiry, CSRF, `413` size limits, sanitized errors, public-registration `commuter`-only & admin-provisioning RBAC checks), `.env`/credential leak scan (`git diff` / `git ls-files`), zero `commuter_type` check, zero excluded features check, and forbidden-framework dependency check.
-- [ ] `P13-T03`: Verify deterministic accuracy of route comparisons on 5+ representative Ahmedabad commuter corridors against manual spreadsheet/hand calculations and `ANALYTICS_METHODOLOGY.md` reproducible test cases.
-- [ ] `P13-T04`: Verify database `EXPLAIN` query plans, transaction rollback recovery, and trigger audit logs under simulated admin edits.
-- [ ] `P13-T05`: Execute Gravitas verification runner (`verify.py` / `run-checks.sh`) and record exact pass counts (`0` failures, `0` skipped assertions).
+- [x] `P13-T01`: Run complete Python unit & integration test suite (`tests/test_data_validation.py`, `test_database.py`, `test_oop_models.py`, `test_dsa.py`, `test_journey_engine.py`, `test_numpy_analytics.py`, `test_visualizations.py`, `test_dashboard_smoke.py`, `test_api_integration.py`).
+- [x] `P13-T02`: Run security and scope audit: parameterized SQL check, HTTP prototype security controls (localhost bind, session expiry, CSRF, `413` size limits, sanitized errors, public-registration `commuter`-only & admin-provisioning RBAC checks), `.env`/credential leak scan (`git diff` / `git ls-files`), zero `commuter_type` check, zero excluded features check, and forbidden-framework dependency check.
+- [x] `P13-T03`: Verify deterministic accuracy of route comparisons on 5+ representative Ahmedabad commuter corridors against manual spreadsheet/hand calculations and `ANALYTICS_METHODOLOGY.md` reproducible test cases.
+- [x] `P13-T04`: Verify database `EXPLAIN` query plans, transaction rollback recovery, and trigger audit logs under simulated admin edits.
+- [x] `P13-T05`: Execute Gravitas verification runner (`verify.py` / `run-checks.sh`) and record exact pass counts (`0` failures, `0` skipped assertions).
 
 ### Expected Files & Deliverables
 - `docs/testing/VERIFICATION_REPORT.md`
