@@ -60,7 +60,13 @@ import {
   validateRegistrationInput,
 } from "./frontend/js/auth.js";
 import {
+  buildRouteSequenceTokens,
   filterStopSuggestions,
+  formatCommuterDuration,
+  formatCommuterExplanation,
+  formatCommuterFare,
+  formatCommuterTransfers,
+  formatCommuterWalk,
   formatDistance,
   formatDuration,
   formatFareDisplay,
@@ -70,6 +76,8 @@ import {
   formatSegmentDetail,
   formatTransferNote,
   formatWalkCellText,
+  renderRecommendationCards,
+  selectJourneyFromResponse,
   validateLocationPlannerInput,
   validatePlannerInput,
 } from "./frontend/js/planner.js";
@@ -329,6 +337,114 @@ const accessSeg = formatSegmentDetail({
 });
 assert.ok(accessSeg.startsWith("Access walk: Paldi → AMC_186"));
 assert.ok(accessSeg.includes("osm_valhalla_pedestrian"));
+
+// --- Slice 3 recommendation card helpers & contract tests ---
+assert.equal(formatCommuterExplanation({ recommendation_category: "BEST_OVERALL" }), "Best balance of travel time, walking, and transfers.");
+assert.equal(formatCommuterExplanation({ recommendation_category: "FASTEST" }), "Shortest complete estimated journey time.");
+assert.equal(formatCommuterExplanation({ recommendation_category: "CHEAPEST" }), "Lowest verified fare.");
+assert.equal(formatCommuterExplanation({ recommendation_category: "FEWEST_TRANSFERS", transfer_count: 0 }), "Direct journey with no transfers.");
+assert.equal(formatCommuterExplanation({ recommendation_category: "FEWEST_TRANSFERS", transfer_count: 1 }), "Requires the fewest transfers.");
+assert.equal(formatCommuterDuration({ total_duration_min: null }), "Timing unavailable");
+assert.equal(formatCommuterDuration({ summary: { duration_label: "44 min (estimated)" } }), "44 min (estimated)");
+assert.equal(formatCommuterWalk({ walk_status: "UNAVAILABLE" }), "Walking route unavailable");
+assert.equal(formatCommuterWalk({ walk_status: "same_stop_no_walk" }), "No street walk");
+assert.equal(formatCommuterFare({ fare_status: "UNAVAILABLE", total_fare_inr: 0 }), "Fare unavailable");
+assert.equal(formatCommuterFare({ fare_status: "PROVISIONAL", total_fare_inr: "5.00" }), "₹5.00 (estimated fare)");
+assert.equal(formatCommuterFare({ fare_status: "VERIFIED", total_fare_inr: "10.00" }), "₹10.00 (verified)");
+assert.equal(formatCommuterTransfers({ transfer_count: 0 }), "Direct");
+assert.equal(formatCommuterTransfers({ transfer_count: 1 }), "1 transfer");
+
+const seqTokens = buildRouteSequenceTokens({
+  legs: [
+    { leg_type: "ACCESS_WALK", duration_min: 6.1, duration_status: "ESTIMATED" },
+    { leg_type: "RIDE", mode_id: "AMTS", display_label: "AMTS 89/3" },
+    { leg_type: "TRANSFER", is_walking_transfer: false },
+    { leg_type: "RIDE", mode_id: "BRTS", display_label: "BRTS 4U-AL" },
+    { leg_type: "EGRESS_WALK", duration_min: 8.5, duration_status: "ESTIMATED" },
+  ],
+});
+assert.deepEqual(seqTokens.map((t) => t.label), ["Walk 6 min", "AMTS 89/3", "BRTS 4U-AL", "Walk 9 min"]);
+
+const unavailWalkTokens = buildRouteSequenceTokens({
+  legs: [{ leg_type: "ACCESS_WALK", duration_status: "UNAVAILABLE", duration_min: null }],
+});
+assert.equal(unavailWalkTokens[0].label, "Walk unavailable");
+
+// selectJourneyFromResponse validates strictly against current plan & non-empty legs[]
+const mockPlanResp = {
+  plan_id: "plan-abc",
+  recommendations: [
+    { plan_id: "plan-abc", option_index: 0, route_ids: ["136-1"], modes: ["AMTS"], transfer_stops: [], legs: [{ leg_type: "RIDE", display_label: "AMTS 136" }] },
+    { plan_id: "plan-abc", option_index: 1, route_ids: ["58-3"], modes: ["AMTS"], transfer_stops: [], legs: [] },
+  ],
+};
+assert.ok(selectJourneyFromResponse(mockPlanResp, "plan-abc", 0));
+assert.equal(selectJourneyFromResponse(mockPlanResp, "stale-plan", 0), null);
+assert.equal(selectJourneyFromResponse(mockPlanResp, "plan-abc", 1), null);
+assert.equal(selectJourneyFromResponse(mockPlanResp, "plan-abc", 99), null);
+
+// renderRecommendationCards: dedupes, caps at 4, renders multi-category badges, zero raw IDs, wires View journey details
+const cardDoc = {
+  createElement(tag) {
+    return {
+      tag,
+      attrs: {},
+      children: [],
+      listeners: {},
+      setAttribute(k, v) { this.attrs[k] = v; },
+      appendChild(c) { this.children.push(c); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener(type, fn) { this.listeners[type] = fn; },
+      querySelector(sel) {
+        const m = sel.match(/\[data-action="([^"]+)"\]/);
+        if (!m) return null;
+        return this.children.find((ch) => ch && ch.attrs && ch.attrs["data-action"] === m[1]) || null;
+      },
+    };
+  },
+  createTextNode(text) { return { text }; },
+};
+function collectText(node) {
+  if (!node) return "";
+  if (typeof node.text === "string") return node.text;
+  return (node.children || []).map(collectText).join(" ");
+}
+const cardHost = cardDoc.createElement("div");
+let selectedByClick = null;
+renderRecommendationCards(cardHost, [
+  {
+    plan_id: "plan-abc", option_index: 0,
+    recommendation_category: "BEST_OVERALL",
+    also_qualifies_for: ["FASTEST"],
+    route_ids: ["136-1"], modes: ["AMTS"], transfer_stops: [],
+    boarding_stop_id: "AMC_2886", alighting_stop_id: "AMC_1221",
+    fare_status: "UNAVAILABLE", total_fare_inr: null,
+    summary: { duration_label: "44 min (estimated)", timing_status: "ESTIMATED", walk_label: "1.0 km walk (13 min)", transfer_label: "Direct", fare_label: "Fare unavailable", schedule_note: "Frequency-based estimate; live arrival times unavailable." },
+    legs: [{ leg_type: "RIDE", mode_id: "AMTS", display_label: "AMTS 136" }],
+  },
+  // Duplicate route identity must be collapsed
+  {
+    plan_id: "plan-abc", option_index: 9,
+    recommendation_category: "FEWEST_TRANSFERS",
+    route_ids: ["136-1"], modes: ["AMTS"], transfer_stops: [],
+    legs: [{ leg_type: "RIDE", mode_id: "AMTS", display_label: "AMTS 136" }],
+  },
+], cardDoc, { onSelectJourney: (opt) => { selectedByClick = opt; } });
+assert.equal(cardHost.children.length, 1);
+const cardText = collectText(cardHost);
+assert.ok(cardText.includes("Best overall"));
+assert.ok(cardText.includes("Fastest"));
+assert.ok(cardText.includes("AMTS 136"));
+assert.ok(cardText.includes("Fare unavailable"));
+assert.equal(cardText.includes("AMC_2886"), false);
+assert.equal(cardText.includes("osm_valhalla_pedestrian"), false);
+const actionsDiv = cardHost.children[0].children.find((ch) => ch.attrs?.class === "rec-actions");
+actionsDiv.children[0].listeners.click();
+assert.equal(selectedByClick.option_index, 0);
+
+// Empty state
+renderRecommendationCards(cardHost, [], cardDoc);
+assert.ok(collectText(cardHost).includes("No suitable journeys"));
 
 const sampleStops = [
   { stop_id: "ST-1", stop_name: "Alpha Gate", mode_id: "BRTS", zone_code: "Z1", data_origin: "gtfs_community" },

@@ -171,8 +171,10 @@ class FrontendTemplateTests(unittest.TestCase):
 
     def test_planner_exposes_approved_comparison_fields(self) -> None:
         planner = self.pages["planner.html"].read_text(encoding="utf-8")
-        for text in ("origin", "destination", "PEAK", "OFF_PEAK", "smart-card", "Walk distance", "Transfers", "Fare and status", "Heuristic Journey Stability Indicator", "Recommendation"):
+        for text in ("origin", "destination", "PEAK", "OFF_PEAK", "smart-card", "recommendations-list", "Recommended journeys", "Compare journeys", "unavailable fares", "stability"):
             self.assertIn(text.lower(), planner.lower())
+        # Old 8-column technical results table must be removed from the commuter-facing planner view
+        self.assertNotIn("<table", planner.lower())
 
     def test_administration_forms_keep_provenance_and_extended_times(self) -> None:
         admin = self.pages["admin.html"].read_text(encoding="utf-8").lower()

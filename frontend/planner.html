@@ -73,11 +73,15 @@
 </form>
 
 <section class="section-block" aria-labelledby="results-title">
-  <h2 id="results-title">Recommended journeys (up to 4)</h2>
+  <h2 id="results-title">Recommended journeys</h2>
+  <div id="results-context" class="results-context" hidden></div>
   <p id="walk-summary-note" class="form-note" hidden></p>
-  <div class="table-wrap"><table><caption>Up to four distinct, categorized recommendations backed by recorded source data</caption><thead><tr><th scope="col">Recommendation</th><th scope="col">Route and modes</th><th scope="col">Duration</th><th scope="col">Walk distance</th><th scope="col">Wait</th><th scope="col">Transfers</th><th scope="col">Fare and status</th><th scope="col">Heuristic Journey Stability Indicator (Estimated)</th></tr></thead><tbody><tr><td colspan="8" class="empty-cell">Journey results are unavailable until stop, route, timetable and fare records are loaded from the service.</td></tr></tbody></table></div>
+  <div id="recommendations-list" class="rec-list" role="list" aria-live="polite">
+    <div class="rec-empty">Enter your origin and destination above, then select Compare journeys to see up to four distinct recommendations.</div>
+  </div>
+  <div id="selected-journey-notice" class="rec-selected-notice" role="status" hidden></div>
   <div id="omitted-categories-box" class="omitted-note" hidden></div>
-  <p class="disclaimer">Unavailable fares remain unavailable. Provisional fares are not verified comparisons. The stability indicator is a design heuristic and does not predict live delays.</p>
+  <p class="disclaimer">Estimated durations use recorded schedules and walking at 4.5 km/h. Live arrival times are unavailable. Provisional fares are not verified comparisons, and unavailable fares are never shown as ₹0. Journey stability is a heuristic indicator, not live reliability.</p>
 </section>
 </main><footer class="site-footer"><div class="container footer-row"><span>Routify · Ahmedabad</span><a href="admin.html">Administrator workspace <span class="role-tag">admin</span></a></div></footer>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>

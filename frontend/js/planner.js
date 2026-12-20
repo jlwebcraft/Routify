@@ -266,6 +266,159 @@ function renderSegmentList(segments, doc) {
   return list;
 }
 
+const CATEGORY_DISPLAY_LABELS = {
+  BEST_OVERALL: "Best overall",
+  FASTEST: "Fastest",
+  CHEAPEST: "Cheapest",
+  FEWEST_TRANSFERS: "Fewest transfers",
+};
+
+const CATEGORY_CLASS_MAP = {
+  BEST_OVERALL: "rec-cat-best",
+  FASTEST: "rec-cat-fastest",
+  CHEAPEST: "rec-cat-cheapest",
+  FEWEST_TRANSFERS: "rec-cat-transfers",
+};
+
+export function buildRouteSequenceTokens(option = {}) {
+  const legs = Array.isArray(option.legs) ? option.legs : [];
+  const tokens = [];
+  for (const leg of legs) {
+    if (!leg || typeof leg !== "object") continue;
+    if (leg.leg_type === "ACCESS_WALK" || leg.leg_type === "EGRESS_WALK") {
+      if (leg.duration_status === "UNAVAILABLE") {
+        tokens.push({ kind: "walk", label: "Walk unavailable" });
+      } else {
+        const mins = leg.duration_min !== null && leg.duration_min !== undefined && Number.isFinite(Number(leg.duration_min))
+          ? `${Math.max(1, Math.round(Number(leg.duration_min)))} min`
+          : "";
+        tokens.push({ kind: "walk", label: mins ? `Walk ${mins}` : "Walk" });
+      }
+    } else if (leg.leg_type === "TRANSFER" && leg.is_walking_transfer) {
+      tokens.push({ kind: "walk", label: "Walk transfer" });
+    } else if (leg.leg_type === "RIDE") {
+      const mode = String(leg.mode_id ?? "").toLowerCase();
+      const label = leg.display_label || leg.mode_label || "Transit";
+      tokens.push({ kind: mode || "transit", label });
+    }
+  }
+  return tokens;
+}
+
+export function formatCommuterExplanation(option = {}) {
+  const cat = String(option.recommendation_category ?? "").toUpperCase();
+  const xfers = Number(option.transfer_count);
+  if (cat === "BEST_OVERALL") {
+    return "Best balance of travel time, walking, and transfers.";
+  }
+  if (cat === "FASTEST") {
+    return "Shortest complete estimated journey time.";
+  }
+  if (cat === "CHEAPEST") {
+    return "Lowest verified fare.";
+  }
+  if (cat === "FEWEST_TRANSFERS") {
+    return Number.isFinite(xfers) && xfers === 0
+      ? "Direct journey with no transfers."
+      : "Requires the fewest transfers.";
+  }
+  return "Available route option based on recorded transit data.";
+}
+
+export function formatCommuterDuration(option = {}) {
+  if (option.summary?.duration_label) {
+    return option.summary.duration_label;
+  }
+  const dur = option.total_duration_min;
+  if (dur === null || dur === undefined || !Number.isFinite(Number(dur))) {
+    return "Timing unavailable";
+  }
+  return `${Math.round(Number(dur))} min (estimated)`;
+}
+
+export function formatCommuterWalk(option = {}) {
+  if (option.summary?.walk_label) {
+    return option.summary.walk_label;
+  }
+  if (option.walk_status === "UNAVAILABLE") {
+    return "Walking route unavailable";
+  }
+  if (option.walk_status === "same_stop_no_walk") {
+    return "No street walk";
+  }
+  if (option.total_walk_m === null || option.total_walk_m === undefined || !Number.isFinite(Number(option.total_walk_m))) {
+    return "Walking route unavailable";
+  }
+  const m = Number(option.total_walk_m);
+  const distText = m >= 1000 ? `${(m / 1000).toFixed(1)} km walk` : `${Math.round(m)} m walk`;
+  return option.total_walk_min !== null && option.total_walk_min !== undefined && Number.isFinite(Number(option.total_walk_min))
+    ? `${distText} (${Math.max(1, Math.round(Number(option.total_walk_min)))} min)`
+    : distText;
+}
+
+export function formatCommuterFare(option = {}) {
+  if (option.summary?.fare_label) {
+    return option.summary.fare_label;
+  }
+  const status = String(option.fare_status ?? "UNAVAILABLE").toUpperCase();
+  const amt = option.total_fare_inr;
+  if (status === "UNAVAILABLE" || amt === null || amt === undefined || amt === "" || !Number.isFinite(Number(amt))) {
+    return "Fare unavailable";
+  }
+  if (status === "VERIFIED") {
+    return `₹${Number(amt).toFixed(2)} (verified)`;
+  }
+  if (status === "PROVISIONAL") {
+    return `₹${Number(amt).toFixed(2)} (estimated fare)`;
+  }
+  return "Fare unavailable";
+}
+
+export function formatCommuterTransfers(option = {}) {
+  if (option.summary?.transfer_label) {
+    return option.summary.transfer_label;
+  }
+  const x = option.transfer_count;
+  if (x === null || x === undefined || !Number.isFinite(Number(x))) {
+    return "Transfers unavailable";
+  }
+  const n = Number(x);
+  return n === 0 ? "Direct" : (n === 1 ? "1 transfer" : `${n} transfers`);
+}
+
+export function selectJourneyFromResponse(currentResponse, planId, optionIndex) {
+  if (!currentResponse || typeof currentResponse !== "object") {
+    return null;
+  }
+  if (!planId || currentResponse.plan_id !== planId) {
+    return null;
+  }
+  const recs = Array.isArray(currentResponse.recommendations) ? currentResponse.recommendations : [];
+  const match = recs.find((rec) => rec.plan_id === planId && rec.option_index === optionIndex);
+  if (!match || !Array.isArray(match.legs) || match.legs.length === 0) {
+    return null;
+  }
+  return match;
+}
+
+function dedupeRecommendationList(items) {
+  const seen = new Set();
+  const out = [];
+  for (const item of items) {
+    if (!item || typeof item !== "object") continue;
+    const key = [
+      (Array.isArray(item.route_ids) ? item.route_ids : []).join(","),
+      (Array.isArray(item.modes) ? item.modes : []).join(","),
+      (Array.isArray(item.transfer_stops) ? item.transfer_stops : []).join(","),
+    ].join("|");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+    if (out.length >= 4) break;
+  }
+  return out;
+}
+
 export function renderOmittedCategories(container, omitted, doc = globalThis.document) {
   if (!container) return;
   if (!Array.isArray(omitted) || omitted.length === 0) {
@@ -273,114 +426,157 @@ export function renderOmittedCategories(container, omitted, doc = globalThis.doc
     container.replaceChildren();
     return;
   }
-  const heading = createEl("strong", {}, "Omitted recommendation categories:", doc);
+  const heading = createEl("strong", {}, "Why some categories are not shown:", doc);
   const list = createEl("ul", {}, [], doc);
   for (const item of omitted) {
+    const label = CATEGORY_DISPLAY_LABELS[item.category] ?? item.category ?? "Category";
     list.appendChild(
-      createEl("li", {}, `${item.category ?? "Category"}: ${item.reason ?? "Insufficient verified data."}`, doc),
+      createEl("li", {}, `${label}: ${item.reason ?? "Not enough verified data for this journey."}`, doc),
     );
   }
   container.replaceChildren(heading, list);
   container.hidden = false;
 }
 
-export function renderJourneyAlternatives(tbody, alternatives, doc = globalThis.document, handlers = {}) {
-  tbody.replaceChildren();
-  if (!Array.isArray(alternatives) || alternatives.length === 0) {
-    const emptyRow = createEl("tr", {}, [
-      createEl("td", { colspan: "8", class: "empty-cell" }, "No recorded journey recommendations matched these endpoints.", doc),
-    ], doc);
-    tbody.appendChild(emptyRow);
+export function renderRecommendationCards(container, recommendations, doc = globalThis.document, handlers = {}) {
+  container.replaceChildren();
+  const unique = dedupeRecommendationList(Array.isArray(recommendations) ? recommendations : []);
+  if (unique.length === 0) {
+    container.appendChild(
+      createEl("div", { class: "rec-empty" }, "No suitable journeys matched your selection.", doc),
+    );
     return;
   }
 
-  const capped = alternatives.slice(0, 4);
-  for (const option of capped) {
-    const recCell = createEl("td", {}, [
-      createEl("span", { class: "role-tag" }, formatRecommendationBadge(option), doc),
-      option.recommendation_reason
-        ? createEl("div", { class: "route-meta" }, option.recommendation_reason, doc)
-        : null,
-    ], doc);
-
-    const routeSummary = formatRouteSummary(option);
-    const transferNote = formatTransferNote(option);
-    const stopsNote =
-      option.boarding_stop_id && option.alighting_stop_id
-        ? `Board: ${option.boarding_stop_name ?? option.boarding_stop_id} (${option.boarding_stop_id}) → Alight: ${option.alighting_stop_name ?? option.alighting_stop_id} (${option.alighting_stop_id})`
-        : "";
-    const transitSplitNote =
-      option.transit_duration_min !== null && option.transit_duration_min !== undefined
-        ? `Transit only: ${formatDuration(option.transit_duration_min)}`
-        : "";
-    const walkBreakdownNote =
-      option.access_walk && option.egress_walk
-        ? `Walk split: access ${formatDistance(option.access_walk.distance_m)} (${formatDuration(option.access_walk.duration_min)}) · transfer ${formatDistance(option.transfer_walk_m ?? 0)} · egress ${formatDistance(option.egress_walk.distance_m)} (${formatDuration(option.egress_walk.duration_min)})`
-        : "";
-
-    const routeCell = createEl("td", {}, [
-      createEl("strong", {}, routeSummary, doc),
-      stopsNote ? createEl("div", { class: "route-meta" }, stopsNote, doc) : null,
-      transferNote ? createEl("div", { class: "route-meta" }, transferNote, doc) : null,
-      walkBreakdownNote ? createEl("div", { class: "route-meta" }, walkBreakdownNote, doc) : null,
-      transitSplitNote ? createEl("div", { class: "route-meta" }, transitSplitNote, doc) : null,
-      createEl("div", { class: "inline-actions" }, [
-        createEl("button", { type: "button", class: "button button-secondary button-small", "data-action": "toggle-segments" }, "Segments", doc),
-        handlers.onSaveHistory
-          ? createEl("button", { type: "button", class: "button button-secondary button-small", "data-action": "save-history" }, "Save history", doc)
-          : null,
-        handlers.onSaveFavourite
-          ? createEl("button", { type: "button", class: "button button-secondary button-small", "data-action": "save-favourite" }, "Save favourite", doc)
-          : null,
-      ], doc),
-    ], doc);
-
-    const stabilityText =
-      option.heuristic_stability_indicator !== undefined && option.heuristic_stability_indicator !== null
-        ? `${Number(option.heuristic_stability_indicator).toFixed(1)} / 100 (Estimated)`
-        : "Unavailable";
-
-    const stabilityCell = createEl(
-      "td",
-      option.stability_label ? { title: String(option.stability_label) } : {},
-      stabilityText,
+  for (const option of unique) {
+    const primaryCat = String(option.recommendation_category ?? "").toUpperCase();
+    const isBest = primaryCat === "BEST_OVERALL";
+    const card = createEl(
+      "article",
+      {
+        class: isBest ? "rec-card rec-card-featured" : "rec-card",
+        role: "listitem",
+        "data-category": primaryCat || "OPTION",
+      },
+      [],
       doc,
     );
 
-    const row = createEl("tr", {}, [
-      recCell,
-      routeCell,
-      createEl("td", {}, formatDuration(option.total_duration_min), doc),
-      createEl("td", {}, formatWalkCellText(option), doc),
-      createEl("td", {}, formatDuration(option.total_wait_min), doc),
-      createEl("td", {}, option.transfer_count ?? "Unavailable", doc),
-      createEl("td", {}, formatFareDisplay(option.total_fare_inr, option.fare_status), doc),
-      stabilityCell,
-    ], doc);
+    // 1. Badges + Duration header
+    const badgesWrap = createEl("div", { class: "rec-badges" }, [], doc);
+    const primaryLabel = CATEGORY_DISPLAY_LABELS[primaryCat] ?? option.recommendation_label ?? "Recommended option";
+    const primaryClass = CATEGORY_CLASS_MAP[primaryCat] ?? "";
+    badgesWrap.appendChild(createEl("span", { class: `rec-cat-badge ${primaryClass}`.trim() }, primaryLabel, doc));
 
-    const detailRow = createEl("tr", { hidden: true, class: "segment-row" }, [
-      createEl("td", { colspan: "8" }, [
-        renderSegmentList(option.segments, doc),
+    const extraCats = Array.isArray(option.also_qualifies_for) ? option.also_qualifies_for : [];
+    for (const ec of extraCats) {
+      const code = String(ec ?? "").toUpperCase();
+      const ecLabel = CATEGORY_DISPLAY_LABELS[code];
+      if (ecLabel) {
+        badgesWrap.appendChild(
+          createEl("span", { class: `rec-cat-badge ${CATEGORY_CLASS_MAP[code] ?? ""}`.trim() }, ecLabel, doc),
+        );
+      }
+    }
+
+    const durLabel = formatCommuterDuration(option);
+    const timingStatus = String(option.summary?.timing_status ?? (option.total_duration_min !== null && option.total_duration_min !== undefined ? "ESTIMATED" : "UNAVAILABLE")).toUpperCase();
+    const durSub = timingStatus === "SCHEDULED"
+      ? "Scheduled estimate"
+      : (timingStatus === "ESTIMATED" ? "Estimated journey duration" : "Live timing unavailable");
+
+    const header = createEl("div", { class: "rec-card-header" }, [
+      badgesWrap,
+      createEl("div", {}, [
+        createEl("p", { class: "rec-duration" }, durLabel, doc),
+        createEl("span", { class: "rec-duration-sub" }, durSub, doc),
       ], doc),
     ], doc);
+    card.appendChild(header);
 
-    const toggleBtn = row.querySelector('[data-action="toggle-segments"]');
-    toggleBtn?.addEventListener("click", () => {
-      const willShow = detailRow.hidden;
-      detailRow.hidden = !willShow;
-      toggleBtn.textContent = willShow ? "Hide segments" : "Segments";
-    });
-    row.querySelector('[data-action="save-history"]')?.addEventListener("click", () => handlers.onSaveHistory?.(option));
-    row.querySelector('[data-action="save-favourite"]')?.addEventListener("click", () => handlers.onSaveFavourite?.(option));
+    // 2. Compact visual sequence preview from backend legs[] only
+    const tokens = buildRouteSequenceTokens(option);
+    if (tokens.length > 0) {
+      const seq = createEl("div", { class: "rec-sequence", "aria-label": "Journey sequence preview" }, [], doc);
+      tokens.forEach((tok, idx) => {
+        const badgeCls =
+          tok.kind === "walk"
+            ? "mode-badge mode-badge-walk"
+            : (tok.kind === "amts"
+              ? "mode-badge mode-badge-amts"
+              : (tok.kind === "brts"
+                ? "mode-badge mode-badge-brts"
+                : (tok.kind === "metro" ? "mode-badge mode-badge-metro" : "mode-badge")));
+        const badge = createEl("span", { class: badgeCls }, tok.label, doc);
+        if (idx === 0) {
+          seq.appendChild(badge);
+        } else {
+          seq.appendChild(createEl("span", { class: "rec-seq-step" }, [
+            createEl("span", { class: "rec-arrow", "aria-hidden": "true" }, "→", doc),
+            badge,
+          ], doc));
+        }
+      });
+      card.appendChild(seq);
+    }
 
-    tbody.append(row, detailRow);
+    // 3. Key commuter metadata (walk, transfers, fare & confidence)
+    const fareStatus = String(option.fare_status ?? "UNAVAILABLE").toUpperCase();
+    const fareCls =
+      fareStatus === "VERIFIED"
+        ? "fare-chip fare-chip-verified"
+        : (fareStatus === "PROVISIONAL" ? "fare-chip fare-chip-provisional" : "fare-chip fare-chip-unavailable");
+    const meta = createEl("p", { class: "rec-meta" }, [
+      createEl("span", { class: "rec-meta-item" }, formatCommuterWalk(option), doc),
+      createEl("span", { class: "rec-meta-item" }, formatCommuterTransfers(option), doc),
+      createEl("span", { class: fareCls }, formatCommuterFare(option), doc),
+    ], doc);
+    card.appendChild(meta);
+
+    // 4. Plain-English explanation (+ concise schedule honesty note)
+    card.appendChild(createEl("p", { class: "rec-reason" }, formatCommuterExplanation(option), doc));
+    if (option.summary?.schedule_note) {
+      card.appendChild(createEl("p", { class: "rec-schedule-note" }, option.summary.schedule_note, doc));
+    }
+
+    // 5. Actions: View journey details (Slice 4 contract) + optional Save / Favourite
+    const viewBtn = createEl(
+      "button",
+      {
+        type: "button",
+        class: isBest ? "button button-small button-primary-action" : "button button-secondary button-small button-primary-action",
+        "data-action": "view-details",
+      },
+      "View journey details",
+      doc,
+    );
+    viewBtn.addEventListener("click", () => handlers.onSelectJourney?.(option));
+
+    const actions = createEl("div", { class: "rec-actions" }, [
+      viewBtn,
+      handlers.onSaveHistory
+        ? createEl("button", { type: "button", class: "button button-secondary button-small", "data-action": "save-history" }, "Save", doc)
+        : null,
+      handlers.onSaveFavourite
+        ? createEl("button", { type: "button", class: "button button-secondary button-small", "data-action": "save-favourite" }, "Favourite", doc)
+        : null,
+    ], doc);
+    actions.querySelector('[data-action="save-history"]')?.addEventListener("click", () => handlers.onSaveHistory?.(option));
+    actions.querySelector('[data-action="save-favourite"]')?.addEventListener("click", () => handlers.onSaveFavourite?.(option));
+    card.appendChild(actions);
+
+    container.appendChild(card);
   }
+}
+
+export function renderJourneyAlternatives(container, alternatives, doc = globalThis.document, handlers = {}) {
+  return renderRecommendationCards(container, alternatives, doc, handlers);
 }
 
 export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, post: apiPost }) {
   const form = doc.querySelector("main form.form-panel");
-  const tbody = doc.querySelector("#results-title")?.closest("section")?.querySelector("tbody");
-  if (!form || !tbody) return;
+  const resultsList = doc.querySelector("#recommendations-list");
+  if (!form || !resultsList) return;
 
   form.setAttribute("novalidate", "novalidate");
   const statusRegion = ensureStatusRegion(form, "planner-status", doc);
@@ -392,7 +588,9 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
   const modeLocationBtn = form.querySelector("#mode-location-btn");
   const modeStopsBtn = form.querySelector("#mode-stops-btn");
   const swapBtn = form.querySelector("#swap-endpoints-btn");
+  const resultsContext = doc.querySelector("#results-context");
   const walkSummaryNote = doc.querySelector("#walk-summary-note");
+  const selectedNotice = doc.querySelector("#selected-journey-notice");
   const omittedBox = doc.querySelector("#omitted-categories-box");
 
   const originSearchInput = form.querySelector("#origin-location-search");
@@ -424,13 +622,23 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
   let originMarker = null;
   let destMarker = null;
   let isPlanning = false;
+  let currentPlanResponse = null;
+  let selectedJourney = null;
 
   const clearRenderedResults = (message = "Endpoints changed. Click Compare journeys to update recommendations.") => {
-    tbody.replaceChildren(
-      createEl("tr", {}, [
-        createEl("td", { colspan: "8", class: "empty-cell" }, message, doc),
-      ], doc),
+    currentPlanResponse = null;
+    selectedJourney = null;
+    resultsList.replaceChildren(
+      createEl("div", { class: "rec-empty" }, message, doc),
     );
+    if (resultsContext) {
+      resultsContext.hidden = true;
+      resultsContext.replaceChildren();
+    }
+    if (selectedNotice) {
+      selectedNotice.hidden = true;
+      selectedNotice.textContent = "";
+    }
     if (walkSummaryNote) {
       walkSummaryNote.hidden = true;
       walkSummaryNote.textContent = "";
@@ -872,32 +1080,67 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
     }
     try {
       const response = await api.post("/api/journeys/plan", payload);
+      currentPlanResponse = response;
+      selectedJourney = null;
       const recs = Array.isArray(response?.recommendations)
         ? response.recommendations
         : (Array.isArray(response?.alternatives) ? response.alternatives.slice(0, 4) : []);
-      renderJourneyAlternatives(tbody, recs, doc, {
+
+      const handleSelectJourney = (option) => {
+        const validated = selectJourneyFromResponse(currentPlanResponse, option.plan_id, option.option_index);
+        if (!validated) {
+          showStatusBanner(statusRegion, {
+            kind: "warning",
+            title: "Journey unavailable",
+            message: "This journey is no longer current. Please run Compare journeys again.",
+          }, doc);
+          return;
+        }
+        selectedJourney = validated;
+        if (selectedNotice) {
+          const routeLabel = buildRouteSequenceTokens(validated).filter((t) => t.kind !== "walk").map((t) => t.label).join(" → ") || "Selected journey";
+          selectedNotice.textContent = `Selected: ${routeLabel} (${formatCommuterDuration(validated)}). Step-by-step journey details will appear in the dedicated timeline view.`;
+          selectedNotice.hidden = false;
+        }
+        if (typeof doc.dispatchEvent === "function" && typeof globalThis.CustomEvent === "function") {
+          doc.dispatchEvent(new globalThis.CustomEvent("routify:journey-selected", { detail: { journey: validated } }));
+        }
+      };
+
+      renderRecommendationCards(resultsList, recs, doc, {
+        onSelectJourney: handleSelectJourney,
         onSaveHistory: saveHistory,
         onSaveFavourite: saveFavourite,
       });
       renderOmittedCategories(omittedBox, response?.omitted_categories, doc);
 
-      const ws = response?.walk_routing_summary;
-      if (ws && walkSummaryNote) {
-        walkSummaryNote.textContent =
-          `Pedestrian check (limit ${ws.max_walk_m} m): origin accessible stops ${ws.origin_accessible_stops}/${ws.origin_candidates_checked} ` +
-          `(${ws.origin_unavailable_paths} unavailable, ${ws.origin_exceeded_max_walk} beyond limit); ` +
-          `destination accessible stops ${ws.destination_accessible_stops}/${ws.destination_candidates_checked} ` +
-          `(${ws.destination_unavailable_paths} unavailable, ${ws.destination_exceeded_max_walk} beyond limit).`;
-        walkSummaryNote.hidden = false;
+      if (resultsContext) {
+        const origText = inputMode === "LOCATION"
+          ? (originLocation?.label || "Selected origin")
+          : (originSelect?.selectedOptions?.[0]?.textContent?.replace(/\s*\([^)]*\)\s*$/, "") || "Origin");
+        const destText = inputMode === "LOCATION"
+          ? (destinationLocation?.label || "Selected destination")
+          : (destSelect?.selectedOptions?.[0]?.textContent?.replace(/\s*\([^)]*\)\s*$/, "") || "Destination");
+        const periodLabel = period === "PEAK" ? "Peak" : "Off-peak";
+        const countLabel = recs.length === 1 ? "1 recommended option" : `${recs.length} recommended options`;
+        resultsContext.replaceChildren(
+          createEl("strong", {}, `${origText} → ${destText}`, doc),
+          createEl("span", {}, `${periodLabel} · ${countLabel}`, doc),
+        );
+        resultsContext.hidden = false;
       }
 
-      const evaluated = response?.total_candidates_evaluated ?? recs.length;
+      if (walkSummaryNote) {
+        walkSummaryNote.hidden = true;
+        walkSummaryNote.textContent = "";
+      }
+
       showStatusBanner(statusRegion, {
         kind: recs.length > 0 ? "success" : "warning",
-        title: recs.length > 0 ? "Recommendations updated" : "No valid journeys found",
+        title: recs.length > 0 ? "Recommendations ready" : "No suitable journeys found",
         message: recs.length > 0
-          ? `Showing ${recs.length} distinct recommendation(s) from ${evaluated} evaluated candidate(s).`
-          : (response?.limitations ?? "No valid journey matched these endpoints within the configured walking limit."),
+          ? `Showing ${recs.length} distinct recommendation(s). Select any card to view details.`
+          : "No valid journey matched your selection within the chosen walking distance. Try adjusting your location or walking limit.",
       }, doc);
     } catch (err) {
       clearRenderedResults("Journey planning failed. Previous results were cleared.");
