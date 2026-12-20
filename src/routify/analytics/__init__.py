@@ -25,6 +25,15 @@ from routify.analytics.expenditure import (
     FareStatus,
     calculate_commuting_expenditure,
 )
+from routify.analytics.simulator import (
+    HeadwayScenarioResult,
+    MetricDelta,
+    PreferenceScenarioResult,
+    RadiusScenarioResult,
+    ScenarioMetadata,
+    WhatIfSimulator,
+    compare_metric_values,
+)
 from routify.analytics.reliability import (
     EmpiricalReliabilityResult,
     calculate_journey_stability,
@@ -41,4 +50,6 @@ __all__ = [
     "FareComponent", "FareStatus", "calculate_commuting_expenditure",
     "EmpiricalReliabilityResult", "calculate_journey_stability",
     "rank_journey_recommendations", "validate_measurement_type",
+    "HeadwayScenarioResult", "MetricDelta", "PreferenceScenarioResult",
+    "RadiusScenarioResult", "ScenarioMetadata", "WhatIfSimulator", "compare_metric_values",
 ]

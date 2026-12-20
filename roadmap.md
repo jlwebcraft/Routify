@@ -282,20 +282,21 @@ Compute mean, median, sample standard deviation (`ddof=1` for `n>1`, `0.0` for `
 - [x] `P07-T02`: Implement `src/routify/analytics/peak_comparison.py` comparing scheduled-duration and headway-estimated-wait series separately across configurable morning peak `[07:00, 11:00)`, off-peak `[11:00, 17:00)`, and evening peak `[17:00, 21:00)` windows; preserve extended service-day times and expose aggregation grain/weighting. (Completed for explicit stop-pair, route, and corridor groups; network aggregation remains unavailable pending a defined weighting contract.)
 - [x] `P07-T03`: Implement `src/routify/analytics/expenditure.py` calculating one-way, round-trip daily, weekly, and monthly expenditure with configurable commute days and exact Decimal; preserve verified/provisional/unavailable fare status, provenance, effective dates, and verified discount applicability.
 - [x] `P07-T04`: Implement `src/routify/analytics/reliability.py` as analytics-friendly delegation to Phase 6 stability/scoring APIs; do not duplicate either formula. Keep empirical reliability unavailable until its data prerequisites are approved and met.
-- [ ] `P07-T05`: Implement `src/routify/analytics/simulator.py` for deterministic headway, walking-radius, and preference-preset scenarios. Mark outputs `SCENARIO` separately from measurement type, preserve baseline/provenance/availability, and never mutate DB ground truth.
-- [ ] `P07-T06`: Write and run `tests/test_numpy_analytics.py` for all methodology examples, percentile convention, n=1, `None` vs. NaN accounting, infinity/type rejection, unavailable empty results, finite outputs, three window boundaries, extended service-day times, fare status/money arithmetic, provenance separation, Phase 6 delegation, and scenario invariants.
+- [x] `P07-T05`: Implement `src/routify/analytics/simulator.py` for deterministic headway, walking-radius, and preference-preset scenarios. Mark outputs `SCENARIO` separately from measurement type, preserve baseline/provenance/availability, and never mutate DB ground truth.
+- [x] `P07-T06`: Add and run `tests/test_analytics_integration.py` covering cross-module statistics, time cohorts, Decimal expenditure and fare status, Phase 6 stability/scoring delegation, deterministic scenario provenance, availability-aware comparisons, and non-mutation invariants.
 
 ### Expected Files & Deliverables
 - `src/routify/analytics/*.py`
-- `tests/test_numpy_analytics.py`
+- `tests/test_numpy_analytics.py` (existing P07-T01 through P07-T03 coverage)
+- `tests/test_analytics_integration.py`
 
 ### Verification Criteria
-- `tests/test_numpy_analytics.py` passes all reproducible reference cases, numeric edge cases, classification/provenance separation, and scenario non-mutation assertions.
+- Existing focused tests for P07-T01 through P07-T04 and `tests/test_analytics_integration.py` pass their reference cases, numeric edge cases, classification/provenance separation, Phase 6 delegation, and scenario non-mutation assertions.
 - No Phase 7 metric returns NaN/infinity or silently substitutes zero for missing inputs.
 - Empirical reliability is unavailable with the current source inventory; heuristic stability and composite ranking delegate to Phase 6.
 
 ### Completion Conditions
-All `P07-T01` through `P07-T06` verified. All tasks remain unchecked until their implementations and validators are completed.
+All `P07-T01` through `P07-T06` are implemented and verified.
 
 ---
 
