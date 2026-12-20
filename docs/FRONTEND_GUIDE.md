@@ -70,4 +70,4 @@ python -m unittest tests.test_frontend_templates tests.test_frontend_js -v
 
 ## Integration boundary
 
-Phase 11 provides client-side ES6 logic and CSRF-aware `fetch` integration points targeting `/api/*`. Phase 12 owns the localhost-only Python `http.server` API, authentication, session/CSRF issuance, authoritative validation, database operations, audit logging, and server-side RBAC. This frontend must not be exposed as a public production service.
+Phase 11 provides client-side ES6 logic and CSRF-aware `fetch` integration targeting `/api/*`. Phase 12 connects those endpoints via the localhost-only Python `http.server` bridge (`python -m routify.api.server`, default `http://127.0.0.1:8000/`). See [API_REFERENCE.md](API_REFERENCE.md) for endpoint contracts, auth/CSRF rules, and security boundaries. This prototype must not be exposed as a public production service.

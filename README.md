@@ -79,7 +79,14 @@ The chart gallery embeds the Phase 8 journey-breakdown, cost-duration, monthly e
 
 The responsive commuter and administrator web UI is in `frontend/`, with modular Vanilla JavaScript ES6 client logic in `frontend/js/`. It covers sign-in, commuter registration (with password confirmation and zero role/demographic fields), profile/preferences (live weight-sum checks), journey planning (stop filter autocomplete, `origin != destination` validation, expandable segments, fare-status preservation), stop directory, route/corridor filtering, history, favourites, and schema-aligned administrator forms with confirmation dialogs. Client-side requests use a same-origin, in-memory CSRF-aware `fetch` wrapper targeting `/api/*`; when no Phase 12 localhost API is running, forms report clearly that nothing was saved or authenticated.
 
-Preview locally with `python -m http.server 8766 --bind 127.0.0.1 --directory frontend` and open `http://127.0.0.1:8766/`. Bootstrap CSS is loaded from jsDelivr; zero third-party JS frameworks or Node.js runtime dependencies are included. See [docs/FRONTEND_GUIDE.md](docs/FRONTEND_GUIDE.md) for module inventory, data/security boundaries, and test commands.
+Preview locally (static UI only) with `python -m http.server 8766 --bind 127.0.0.1 --directory frontend` and open `http://127.0.0.1:8766/`, or run the **Phase 12 localhost-only academic prototype server** (serving both `frontend/` and `/api/*` against PostgreSQL 18.4) with:
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m routify.api.server
+```
+
+Then open `http://127.0.0.1:8000/`. Bootstrap CSS is loaded from jsDelivr; zero third-party JS frameworks, ORMs, or Node.js runtime dependencies are included. See [docs/FRONTEND_GUIDE.md](docs/FRONTEND_GUIDE.md) and [docs/API_REFERENCE.md](docs/API_REFERENCE.md) for module inventory, endpoints, auth/CSRF rules, and security boundaries.
 
 ## 8. Project Setup & Documentation Index
 

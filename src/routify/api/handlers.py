@@ -1,0 +1,1248 @@
+"""Framework-free JSON API handlers for Routify Phase 12 (localhost prototype).
+
+Reuses authoritative domain layers verbatim:
+- Auth/hashing: ``routify.security``
+- Persistence & RLS: ``routify.db.connection`` + ``routify.db.dao.*``
+- Routing/directory/scoring: ``routify.engine.*``
+Never duplicates fare, duration, transfer, or composite-scoring formulas.
+"""
+from __future__ import annotations
+
+import math
+import re
+import secrets
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+from typing import Any, Callable, Iterator, Mapping
+
+from routify.api.sessions import SessionRecord, SessionStore
+from routify.config import AppConfig
+from routify.db.connection import (
+    DatabaseConfig,
+    DatabaseConfigError,
+    DatabaseConnectionError,
+    IdentityAssertionError,
+    managed_connection,
+    sign_identity_assertion,
+    transaction,
+)
+from routify.db.dao.admin_dao import AdminDAO
+from routify.db.dao.fare_dao import FareDAO
+from routify.db.dao.favourite_dao import FavouriteRouteDAO
+from routify.db.dao.journey_dao import JourneyDAO
+from routify.db.dao.transport_dao import TransportDAO
+from routify.db.dao.user_dao import UserDAO, UserPreferencesDAO
+from routify.engine.directory import StopDirectory
+from routify.engine.graph import RouteStopRecord, TransitGraph
+from routify.engine.planner import JourneyPlan, JourneyPlanner
+from routify.engine.scoring import JourneyScorer, PreferenceWeights
+from routify.exceptions import (
+    AuthenticationError,
+    AuthorizationError,
+    DuplicateEntityError,
+    EntityNotFoundError,
+    ValidationError,
+)
+from routify.models._validation import validate_choice, validate_date, validate_email, validate_non_empty_str
+from routify.models.fare import RIDER_CATEGORIES, FareRule
+from routify.models.journey import Journey, TransitSegment, WalkSegment
+from routify.models.transport import DATA_ORIGINS, DAY_TYPES, MODE_IDS, PERIOD_TYPES, Timetable, TransportRoute, TransportStop
+from routify.models.user import UserPreferences
+from routify.security import hash_password
+
+SESSION_COOKIE_NAME = "routify_session"
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_SAFE_FAV_DELETE_RE = re.compile(r"^/api/favourites/([0-9]+)$")
+_ADMIN_ID_RE = re.compile(r"^/api/admin/(stops|routes|timetables|fares)/([^/]+)$")
+
+
+@dataclass(frozen=True)
+class APIRequest:
+    """Normalized incoming HTTP request passed to handlers."""
+
+    method: str
+    path: str
+    query: Mapping[str, list[str]]
+    body: Mapping[str, Any] | None
+    session_token: str | None
+    csrf_header: str | None
+    origin: str | None
+    referer: str | None
+
+
+@dataclass(frozen=True)
+class APIResponse:
+    """Structured JSON response returned by handlers."""
+
+    status: int
+    payload: dict[str, Any] | None
+    headers: dict[str, str] = field(default_factory=dict)
+    set_cookie: str | None = None
+
+
+def _json_safe(value: Any) -> Any:
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {k: _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(v) for v in value]
+    return value
+
+
+def _query_first(query: Mapping[str, list[str]], key: str) -> str | None:
+    values = query.get(key)
+    if not values:
+        return None
+    val = values[0].strip()
+    return val if val else None
+
+
+def _parse_date_field(raw: Any, field_name: str, *, required: bool = False) -> date | None:
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        if required:
+            raise ValidationError(f"{field_name} is required (YYYY-MM-DD).")
+        return None
+    if isinstance(raw, date) and not isinstance(raw, datetime):
+        return raw
+    if not isinstance(raw, str) or not _DATE_RE.fullmatch(raw.strip()):
+        raise ValidationError(f"{field_name} must use YYYY-MM-DD format.")
+    try:
+        return date.fromisoformat(raw.strip())
+    except ValueError as exc:
+        raise ValidationError(f"{field_name} is not a valid calendar date.") from exc
+
+
+def _parse_decimal_field(raw: Any, field_name: str, *, required: bool = False) -> Decimal | None:
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        if required:
+            raise ValidationError(f"{field_name} is required.")
+        return None
+    if isinstance(raw, bool):
+        raise ValidationError(f"{field_name} must be a decimal number, not a boolean.")
+    try:
+        dec = Decimal(str(raw).strip())
+    except (InvalidOperation, ValueError) as exc:
+        raise ValidationError(f"{field_name} must be a valid decimal number.") from exc
+    if not dec.is_finite():
+        raise ValidationError(f"{field_name} must be finite.")
+    return dec
+
+
+def _parse_bool_field(raw: Any, field_name: str, *, default: bool = False) -> bool:
+    if raw is None:
+        return default
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, str) and raw.strip().lower() in ("true", "false"):
+        return raw.strip().lower() == "true"
+    raise ValidationError(f"{field_name} must be a boolean.")
+
+
+def _error_response(status: int, code: str, message: str, details: Any = None) -> APIResponse:
+    body: dict[str, Any] = {"code": code, "message": message}
+    if details is not None:
+        body["details"] = _json_safe(details)
+    return APIResponse(status=status, payload=body)
+
+
+def _cookie_header(token: str, *, max_age: int) -> str:
+    return f"{SESSION_COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max_age}"
+
+
+def _clear_cookie_header() -> str:
+    return f"{SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0"
+
+
+def _serialize_stop(stop: TransportStop) -> dict[str, Any]:
+    return {
+        "stop_id": stop.stop_id,
+        "stop_name": stop.stop_name,
+        "mode_id": stop.mode_id,
+        "latitude": _json_safe(stop.latitude),
+        "longitude": _json_safe(stop.longitude),
+        "zone_code": stop.zone_code,
+        "is_interchange": stop.is_interchange,
+        "data_origin": stop.data_origin,
+        "source_record_id": stop.source_record_id,
+    }
+
+
+def _serialize_route(route: TransportRoute) -> dict[str, Any]:
+    return {
+        "route_id": route.route_id,
+        "operator_id": route.operator_id,
+        "mode_id": route.mode_id,
+        "route_code": route.route_code,
+        "route_name": route.route_name,
+        "corridor_name": route.corridor_name,
+        "operational_section": route.operational_section,
+        "origin_stop_id": route.origin_stop_id,
+        "destination_stop_id": route.destination_stop_id,
+        "is_active": route.is_active,
+        "effective_from": _json_safe(route.effective_from),
+        "effective_to": _json_safe(route.effective_to),
+        "data_origin": route.data_origin,
+        "source_record_id": route.source_record_id,
+    }
+
+
+def _serialize_timetable(tt: Timetable) -> dict[str, Any]:
+    return {
+        "timetable_id": tt.timetable_id,
+        "route_id": tt.route_id,
+        "day_type": tt.day_type,
+        "period_type": tt.period_type,
+        "first_departure": tt.first_departure,
+        "last_departure": tt.last_departure,
+        "headway_minutes": _json_safe(tt.headway_minutes),
+        "effective_from": _json_safe(tt.effective_from),
+        "effective_to": _json_safe(tt.effective_to),
+        "is_estimated": tt.is_estimated,
+        "source_record_id": tt.source_record_id,
+    }
+
+
+def _serialize_fare_rule(rule: FareRule) -> dict[str, Any]:
+    return {
+        "fare_rule_id": rule.fare_rule_id,
+        "mode_id": rule.mode_id,
+        "rider_category": rule.rider_category,
+        "metric_type": rule.metric_type,
+        "from_zone": rule.from_zone,
+        "to_zone": rule.to_zone,
+        "min_value": _json_safe(rule.min_value),
+        "max_value": _json_safe(rule.max_value),
+        "base_fare_inr": _json_safe(rule.base_fare_inr),
+        "smart_card_discount_pct": _json_safe(rule.smart_card_discount_pct),
+        "effective_from": _json_safe(rule.effective_from),
+        "effective_to": _json_safe(rule.effective_to),
+        "review_status": rule.review_status,
+        "data_origin": rule.data_origin,
+        "source_record_id": rule.source_record_id,
+    }
+
+
+def _serialize_preferences(prefs: UserPreferences | None, user_id: int) -> dict[str, Any]:
+    if prefs is None:
+        return {
+            "user_id": user_id,
+            "weight_duration": "0.300",
+            "weight_cost": "0.250",
+            "weight_walking": "0.150",
+            "weight_transfers": "0.150",
+            "weight_stability": "0.150",
+            "max_walk_distance_m": 800,
+            "uses_smart_card": False,
+            "is_default": True,
+        }
+    return {
+        "preference_id": prefs.preference_id,
+        "user_id": prefs.user_id,
+        "weight_duration": _json_safe(prefs.weight_duration),
+        "weight_cost": _json_safe(prefs.weight_cost),
+        "weight_walking": _json_safe(prefs.weight_walking),
+        "weight_transfers": _json_safe(prefs.weight_transfers),
+        "weight_stability": _json_safe(prefs.weight_stability),
+        "max_walk_distance_m": prefs.max_walk_distance_m,
+        "uses_smart_card": prefs.uses_smart_card,
+        "updated_at": _json_safe(prefs.updated_at),
+        "is_default": False,
+    }
+
+
+class RoutifyAPIHandlers:
+    """Route dispatcher implementing all approved Phase 12 roadmap endpoints."""
+
+    def __init__(
+        self,
+        config: AppConfig,
+        sessions: SessionStore,
+        *,
+        connection_factory: Callable[..., Any] | None = None,
+        user_dao: UserDAO | None = None,
+        prefs_dao: UserPreferencesDAO | None = None,
+        transport_dao: TransportDAO | None = None,
+        fare_dao: FareDAO | None = None,
+        journey_dao: JourneyDAO | None = None,
+        favourite_dao: FavouriteRouteDAO | None = None,
+        admin_dao: AdminDAO | None = None,
+    ) -> None:
+        self._config = config
+        self._sessions = sessions
+        self._connection_factory = connection_factory
+        self._users = user_dao or UserDAO()
+        self._prefs = prefs_dao or UserPreferencesDAO()
+        self._transport = transport_dao or TransportDAO()
+        self._fares = fare_dao or FareDAO()
+        self._journeys = journey_dao or JourneyDAO()
+        self._favourites = favourite_dao or FavouriteRouteDAO()
+        self._admin = admin_dao or AdminDAO()
+
+    @contextmanager
+    def _open_conn(self, profile: str) -> Iterator[Any]:
+        if self._connection_factory is not None:
+            with self._connection_factory(profile=profile) as conn:
+                yield conn
+            return
+        db_cfg = self._config.db_config(profile=profile)
+        with managed_connection(config=db_cfg) as conn:
+            yield conn
+
+    def _sign_assertion(self, user_id: int) -> tuple[str, DatabaseConfig | None]:
+        identity = self._config.identity
+        if identity is None:
+            # Delegate to environment defaults if not explicitly loaded into AppConfig.
+            assertion = sign_identity_assertion(user_id)
+            return assertion, None
+        assertion = sign_identity_assertion(
+            user_id,
+            ttl_seconds=identity.default_ttl_seconds,
+            key_id=identity.key_id,
+            key_hex=identity.hmac_key_hex,
+        )
+        consumer_cfg = self._config.db_config(profile="nonce_consumer")
+        return assertion, consumer_cfg
+
+    def _require_auth(self, req: APIRequest) -> tuple[SessionRecord | None, APIResponse | None]:
+        session = self._sessions.get_valid(req.session_token, touch=True)
+        if session is None:
+            return None, _error_response(401, "UNAUTHENTICATED", "Authentication is required.")
+        return session, None
+
+    def _require_csrf(self, req: APIRequest, session: SessionRecord) -> APIResponse | None:
+        if req.method in ("POST", "PUT", "PATCH", "DELETE"):
+            if not session.verify_csrf(req.csrf_header):
+                return _error_response(403, "CSRF_INVALID", "Missing or invalid X-CSRF-Token header.")
+        return None
+
+    def _require_admin(self, req: APIRequest) -> tuple[SessionRecord | None, APIResponse | None]:
+        session, err = self._require_auth(req)
+        if err is not None:
+            return None, err
+        assert session is not None
+        csrf_err = self._require_csrf(req, session)
+        if csrf_err is not None:
+            return None, csrf_err
+        if session.role != "admin":
+            return None, _error_response(403, "FORBIDDEN", "Administrator access is required.")
+        return session, None
+
+    def _with_csrf_header(self, session: SessionRecord | None, resp: APIResponse) -> APIResponse:
+        if session is None:
+            return resp
+        headers = dict(resp.headers)
+        headers["X-CSRF-Token"] = session.csrf_token
+        return APIResponse(status=resp.status, payload=resp.payload, headers=headers, set_cookie=resp.set_cookie)
+
+    def dispatch(self, req: APIRequest) -> APIResponse:
+        """Dispatch an incoming ``/api/*`` request with sanitized exception mapping."""
+        session = self._sessions.get_valid(req.session_token, touch=False)
+        try:
+            resp = self._route(req)
+            if session is not None and req.path != "/api/auth/logout":
+                resp = self._with_csrf_header(session, resp)
+            return resp
+        except ValidationError as exc:
+            return _error_response(422, "VALIDATION_ERROR", str(exc))
+        except DuplicateEntityError as exc:
+            return _error_response(409, "CONFLICT", str(exc))
+        except EntityNotFoundError as exc:
+            return _error_response(404, "NOT_FOUND", str(exc))
+        except AuthenticationError as exc:
+            return _error_response(401, "UNAUTHENTICATED", str(exc))
+        except AuthorizationError as exc:
+            return _error_response(403, "FORBIDDEN", str(exc))
+        except (DatabaseConfigError, DatabaseConnectionError):
+            return _error_response(
+                503,
+                "DATABASE_UNAVAILABLE",
+                "The database service is currently unavailable. Please try again later.",
+            )
+        except IdentityAssertionError:
+            return _error_response(
+                401,
+                "IDENTITY_VERIFICATION_FAILED",
+                "Unable to verify authenticated session identity.",
+            )
+
+    def _route(self, req: APIRequest) -> APIResponse:
+        method, path = req.method, req.path
+
+        # --- Auth & session endpoints (P12-T02) ---
+        if path == "/api/auth/register" and method == "POST":
+            return self._handle_register(req)
+        if path == "/api/auth/login" and method == "POST":
+            return self._handle_login(req)
+        if path == "/api/auth/logout" and method == "POST":
+            return self._handle_logout(req)
+        if path == "/api/profile":
+            if method == "GET":
+                return self._handle_get_profile(req)
+            if method == "PUT":
+                return self._handle_update_profile(req)
+        if path == "/api/preferences":
+            if method == "GET":
+                return self._handle_get_preferences(req)
+            if method == "PUT":
+                return self._handle_update_preferences(req)
+
+        # --- Transit & journey endpoints (P12-T03) ---
+        if path == "/api/stops" and method == "GET":
+            return self._handle_list_stops(req)
+        if path == "/api/stops/nearby" and method == "GET":
+            return self._handle_nearby_stops(req)
+        if path == "/api/routes" and method == "GET":
+            return self._handle_list_routes(req)
+        if path == "/api/journeys/plan" and method == "POST":
+            return self._handle_plan_journeys(req)
+        if path == "/api/history":
+            if method == "GET":
+                return self._handle_get_history(req)
+            if method == "POST":
+                return self._handle_save_history(req)
+        if path == "/api/favourites":
+            if method == "GET":
+                return self._handle_get_favourites(req)
+            if method == "POST":
+                return self._handle_save_favourite(req)
+        fav_match = _SAFE_FAV_DELETE_RE.fullmatch(path)
+        if fav_match and method == "DELETE":
+            return self._handle_delete_favourite(req, int(fav_match.group(1)))
+
+        # --- Admin endpoints (P12-T04) ---
+        if path == "/api/admin/users/provision-admin" and method == "POST":
+            return self._handle_provision_admin(req)
+        if path == "/api/admin/stops" and method == "POST":
+            return self._handle_admin_stop(req, stop_id=None)
+        if path == "/api/admin/routes" and method == "POST":
+            return self._handle_admin_route(req, route_id=None)
+        if path == "/api/admin/timetables" and method == "POST":
+            return self._handle_admin_timetable(req, timetable_id=None)
+        if path == "/api/admin/fares" and method == "POST":
+            return self._handle_admin_fare(req, fare_rule_id=None)
+        admin_match = _ADMIN_ID_RE.fullmatch(path)
+        if admin_match and method == "PUT":
+            resource, record_id = admin_match.group(1), admin_match.group(2)
+            if resource == "stops":
+                return self._handle_admin_stop(req, stop_id=record_id)
+            if resource == "routes":
+                return self._handle_admin_route(req, route_id=record_id)
+            if resource == "timetables":
+                return self._handle_admin_timetable(req, timetable_id=record_id)
+            if resource == "fares":
+                return self._handle_admin_fare(req, fare_rule_id=record_id)
+
+        return _error_response(404, "NOT_FOUND", "API endpoint not found.")
+
+    # ------------------------------------------------------------------
+    # Auth / Profile / Preferences
+    # ------------------------------------------------------------------
+    def _require_json_object(self, req: APIRequest) -> Mapping[str, Any]:
+        if not isinstance(req.body, Mapping):
+            raise ValidationError("A JSON object request body is required.")
+        if "commuter_type" in req.body:
+            raise ValidationError("Demographic field 'commuter_type' is not permitted.")
+        return req.body
+
+    def _handle_register(self, req: APIRequest) -> APIResponse:
+        body = self._require_json_object(req)
+        # Strictly reject any client attempt to assign non-commuter role on public signup.
+        if "role" in body and body["role"] not in (None, "", "commuter"):
+            return _error_response(
+                403,
+                "ROLE_ASSIGNMENT_FORBIDDEN",
+                "Public registration strictly creates commuter accounts.",
+            )
+        full_name = validate_non_empty_str(body.get("full_name"), "full_name", min_length=2, max_length=120)
+        email = validate_email(body.get("email"))
+        password = body.get("password")
+        if not isinstance(password, str) or len(password) < 8:
+            raise ValidationError("Password must be at least 8 characters.")
+
+        pw_hash = hash_password(password)
+        with self._open_conn("admin") as conn:
+            with transaction(conn):
+                created = self._users.create_commuter(
+                    conn,
+                    full_name=full_name,
+                    email=email,
+                    password_hash=pw_hash,
+                )
+        return APIResponse(status=201, payload={"user": _json_safe(created)})
+
+    def _handle_login(self, req: APIRequest) -> APIResponse:
+        body = self._require_json_object(req)
+        email_raw = body.get("email")
+        password = body.get("password")
+        if not isinstance(email_raw, str) or not isinstance(password, str) or not password:
+            return _error_response(401, "INVALID_CREDENTIALS", "Invalid email or password.")
+        try:
+            email = validate_email(email_raw)
+        except ValidationError:
+            return _error_response(401, "INVALID_CREDENTIALS", "Invalid email or password.")
+
+        with self._open_conn("admin") as conn:
+            user = self._users.get_user_for_auth(conn, email)
+
+        if user is None or not user.verify_password(password):
+            return _error_response(401, "INVALID_CREDENTIALS", "Invalid email or password.")
+
+        raw_token, session = self._sessions.create(
+            user_id=user.user_id,
+            role=user.role,
+            email=user.email,
+        )
+        return APIResponse(
+            status=200,
+            payload={
+                "user": {
+                    "user_id": user.user_id,
+                    "full_name": user.full_name,
+                    "email": user.email,
+                    "role": user.role,
+                },
+                "csrf_token": session.csrf_token,
+            },
+            headers={"X-CSRF-Token": session.csrf_token},
+            set_cookie=_cookie_header(raw_token, max_age=self._config.session_max_lifetime_seconds),
+        )
+
+    def _handle_logout(self, req: APIRequest) -> APIResponse:
+        session, err = self._require_auth(req)
+        if err is not None:
+            return err
+        assert session is not None
+        csrf_err = self._require_csrf(req, session)
+        if csrf_err is not None:
+            return csrf_err
+        self._sessions.revoke(req.session_token)
+        return APIResponse(
+            status=200,
+            payload={"ok": True, "message": "Signed out."},
+            set_cookie=_clear_cookie_header(),
+        )
+
+    def _handle_get_profile(self, req: APIRequest) -> APIResponse:
+        session, err = self._require_auth(req)
+        if err is not None:
+            return err
+        assert session is not None
+        profile = "admin" if session.role == "admin" else "commuter"
+        with self._open_conn(profile) as conn:
+            if profile == "commuter":
+                assertion, consumer_cfg = self._sign_assertion(session.user_id)
+                user = self._users.get_by_id(
+                    conn,
+                    session.user_id,
+                    signed_assertion=assertion,
+                    consumer_config=consumer_cfg,
+                )
+            else:
+                user = self._users.get_by_id(conn, session.user_id)
+        if user is None:
+            return _error_response(404, "NOT_FOUND", "Account not found.")
+        return APIResponse(status=200, payload=_json_safe(user))
+
+    def _handle_update_profile(self, req: APIRequest) -> APIResponse:
+        session, err = self._require_auth(req)
+        if err is not None:
+            return err
+        assert session is not None
+        csrf_err = self._require_csrf(req, session)
+        if csrf_err is not None:
+            return csrf_err
+
+        body = self._require_json_object(req)
+        full_name = validate_non_empty_str(body.get("full_name"), "full_name", min_length=2, max_length=120)
+        with self._open_conn("admin") as conn:
+            with transaction(conn):
+                updated = self._users.update_user_fields(conn, session.user_id, full_name=full_name)
+        if updated is None:
+            return _error_response(404, "NOT_FOUND", "Account not found.")
+        return APIResponse(status=200, payload=_json_safe(updated))
+
+    def _handle_get_preferences(self, req: APIRequest) -> APIResponse:
+        session, err = self._require_auth(req)
+        if err is not None:
+            return err
+        assert session is not None
+        assertion, consumer_cfg = self._sign_assertion(session.user_id)
+        with self._open_conn("commuter") as conn:
+            with transaction(conn):
+                prefs = self._prefs.get_for_authenticated_user(
+                    conn,
+                    signed_assertion=assertion,
+                    consumer_config=consumer_cfg,
+                )
+        return APIResponse(status=200, payload=_serialize_preferences(prefs, session.user_id))
+
+    def _handle_update_preferences(self, req: APIRequest) -> APIResponse:
+        session, err = self._require_auth(req)
+        if err is not None:
+            return err
+        assert session is not None
+        csrf_err = self._require_csrf(req, session)
+        if csrf_err is not None:
+            return csrf_err
+
+        body = self._require_json_object(req)
+        walk_raw = body.get("max_walk_distance_m")
+        walk_dec = _parse_decimal_field(walk_raw, "max_walk_distance_m", required=True)
+        assert walk_dec is not None
+        if walk_dec != int(walk_dec):
+            raise ValidationError("max_walk_distance_m must be an integer number of metres.")
+
+        model = UserPreferences(
+            user_id=session.user_id,
+            weight_duration=_parse_decimal_field(body.get("weight_duration"), "weight_duration", required=True),
+            weight_cost=_parse_decimal_field(body.get("weight_cost"), "weight_cost", required=True),
+            weight_walking=_parse_decimal_field(body.get("weight_walking"), "weight_walking", required=True),
+            weight_transfers=_parse_decimal_field(body.get("weight_transfers"), "weight_transfers", required=True),
+            weight_stability=_parse_decimal_field(body.get("weight_stability"), "weight_stability", required=True),
+            max_walk_distance_m=int(walk_dec),
+            uses_smart_card=_parse_bool_field(body.get("uses_smart_card"), "uses_smart_card", default=False),
+        )
+
+        assertion_get, consumer_cfg = self._sign_assertion(session.user_id)
+        with self._open_conn("commuter") as conn:
+            with transaction(conn):
+                existing = self._prefs.get_for_authenticated_user(
+                    conn,
+                    signed_assertion=assertion_get,
+                    consumer_config=consumer_cfg,
+                )
+                if existing is None:
+                    saved = self._prefs.create(conn, model)
+                else:
+                    saved = self._prefs.update(conn, model)
+        return APIResponse(status=200, payload=_serialize_preferences(saved, session.user_id))
+
+    # ------------------------------------------------------------------
+    # Transit Catalog & Journey Planning
+    # ------------------------------------------------------------------
+    def _handle_list_stops(self, req: APIRequest) -> APIResponse:
+        mode = _query_first(req.query, "mode")
+        q = (_query_first(req.query, "q") or "").lower()
+        origin = _query_first(req.query, "data_origin")
+        if mode is not None:
+            mode = validate_choice(mode.upper(), "mode", MODE_IDS)
+        if origin is not None:
+            origin = validate_choice(origin.lower(), "data_origin", DATA_ORIGINS)
+
+        with self._open_conn("analytics") as conn:
+            stops = self._transport.list_stops(conn, mode_id=mode)
+
+        filtered = []
+        for stop in stops:
+            if origin is not None and stop.data_origin != origin:
+                continue
+            if q and q not in f"{stop.stop_id} {stop.stop_name} {stop.zone_code or ''}".lower():
+                continue
+            filtered.append(_serialize_stop(stop))
+        return APIResponse(status=200, payload={"stops": filtered})
+
+    def _handle_nearby_stops(self, req: APIRequest) -> APIResponse:
+        stop_id = _query_first(req.query, "stop_id")
+        if not stop_id:
+            raise ValidationError("stop_id query parameter is required.")
+        radius_raw = _query_first(req.query, "radius_m") or "800"
+        try:
+            radius = float(radius_raw)
+        except ValueError as exc:
+            raise ValidationError("radius_m must be a finite number.") from exc
+        if not math.isfinite(radius) or radius <= 0 or radius > 5000:
+            raise ValidationError("radius_m must be > 0 and <= 5000.")
+        mode_id = _query_first(req.query, "mode_id")
+        if mode_id is not None:
+            mode_id = validate_choice(mode_id.upper(), "mode_id", MODE_IDS)
+
+        with self._open_conn("analytics") as conn:
+            stops = self._transport.list_stops(conn)
+
+        directory = StopDirectory(stops)
+        result = directory.find_nearby_connections(stop_id, radius_m=radius, mode_id=mode_id)
+        return APIResponse(
+            status=200,
+            payload={
+                "status": result.status,
+                "origin_stop": _serialize_stop(result.origin_stop),
+                "radius_m": result.radius_m,
+                "distance_method": result.distance_method,
+                "candidates": [
+                    {
+                        "stop_id": c.nearby_stop.stop_id,
+                        "stop_name": c.nearby_stop.stop_name,
+                        "mode_id": c.nearby_stop.mode_id,
+                        "distance_m": round(c.distance_m, 2),
+                        "data_origin": c.nearby_stop.data_origin,
+                        "relationship": c.relationship,
+                        "is_verified_pedestrian_connection": c.is_verified_pedestrian_connection,
+                    }
+                    for c in result.candidates
+                ],
+            },
+        )
+
+    def _handle_list_routes(self, req: APIRequest) -> APIResponse:
+        mode = _query_first(req.query, "mode")
+        q = (_query_first(req.query, "q") or "").lower()
+        section = (_query_first(req.query, "operational_section") or "").lower()
+        origin = _query_first(req.query, "data_origin")
+        route_id = _query_first(req.query, "route_id")
+
+        if mode is not None:
+            mode = validate_choice(mode.upper(), "mode", MODE_IDS)
+        if origin is not None:
+            origin = validate_choice(origin.lower(), "data_origin", DATA_ORIGINS)
+
+        with self._open_conn("analytics") as conn:
+            routes = self._transport.list_routes(conn, mode_id=mode)
+            if route_id is not None:
+                stops = self._transport.list_stops(conn)
+                rs_rows = self._transport.list_route_stops(conn, route_id)
+                records = [
+                    RouteStopRecord(
+                        route_id=r["route_id"],
+                        direction=r["direction"],
+                        stop_sequence=r["stop_sequence"],
+                        stop_id=r["stop_id"],
+                        cumulative_distance_km=r["cumulative_distance_km"],
+                        scheduled_segment_minutes=r["scheduled_segment_minutes"],
+                        is_estimated=r["is_estimated"],
+                    )
+                    for r in rs_rows
+                ]
+                info = StopDirectory(stops, routes=routes, route_stops=records).get_route_info(route_id, mode_id=mode)
+                return APIResponse(
+                    status=200 if info.status != "NOT_FOUND" else 404,
+                    payload={
+                        "status": info.status,
+                        "detail": info.detail,
+                        "route": None if info.route is None else _serialize_route(info.route),
+                        "stops_by_direction": {
+                            direction: [
+                                {
+                                    "stop_sequence": e.record.stop_sequence,
+                                    "stop_id": e.record.stop_id,
+                                    "stop_name": None if e.stop is None else e.stop.stop_name,
+                                    "cumulative_distance_km": _json_safe(e.record.cumulative_distance_km),
+                                    "scheduled_segment_minutes": _json_safe(e.record.scheduled_segment_minutes),
+                                    "is_estimated": e.record.is_estimated,
+                                }
+                                for e in entries
+                            ]
+                            for direction, entries in info.stops_by_direction.items()
+                        },
+                    },
+                )
+
+        filtered = []
+        for route in routes:
+            if origin is not None and route.data_origin != origin:
+                continue
+            if section and section not in f"{route.operational_section or ''} {route.corridor_name or ''}".lower():
+                continue
+            if q and q not in f"{route.route_id} {route.route_code} {route.route_name} {route.corridor_name or ''}".lower():
+                continue
+            filtered.append(_serialize_route(route))
+        return APIResponse(status=200, payload={"routes": filtered})
+
+    def _handle_plan_journeys(self, req: APIRequest) -> APIResponse:
+        body = self._require_json_object(req)
+        origin_id = validate_non_empty_str(body.get("origin_stop_id"), "origin_stop_id", max_length=40)
+        dest_id = validate_non_empty_str(body.get("destination_stop_id"), "destination_stop_id", max_length=40)
+        if origin_id == dest_id:
+            raise ValidationError("Destination stop must be different from origin stop.")
+        period = validate_choice(str(body.get("period_type") or "ALL_DAY").upper(), "period_type", PERIOD_TYPES)
+        uses_smart_card = _parse_bool_field(body.get("uses_smart_card"), "uses_smart_card", default=False)
+        query_date = _parse_date_field(body.get("query_date"), "query_date", required=False) or date.today()
+
+        with self._open_conn("analytics") as conn:
+            stops = self._transport.list_stops(conn)
+            routes = self._transport.list_routes(conn, active_only=True)
+            route_stop_records: list[RouteStopRecord] = []
+            for r in routes:
+                for rs in self._transport.list_route_stops(conn, r.route_id):
+                    route_stop_records.append(
+                        RouteStopRecord(
+                            route_id=rs["route_id"],
+                            direction=rs["direction"],
+                            stop_sequence=rs["stop_sequence"],
+                            stop_id=rs["stop_id"],
+                            cumulative_distance_km=rs["cumulative_distance_km"],
+                            scheduled_segment_minutes=rs["scheduled_segment_minutes"],
+                            is_estimated=rs["is_estimated"],
+                        )
+                    )
+            timetables = self._transport.list_timetables(conn)
+            fare_rules = self._fares.list_fare_rules(conn)
+
+        graph = TransitGraph.build(
+            stops=stops,
+            routes=routes,
+            route_stops=route_stop_records,
+            transfers=(),
+            infer_metro_reverse=True,
+            allow_fallback_transfers=False,
+        )
+        planner = JourneyPlanner(graph)
+        plans: list[JourneyPlan] = list(
+            planner.plan(
+                origin_id,
+                dest_id,
+                k=5,
+                timetables=timetables,
+                fare_rules=fare_rules,
+                query_date=query_date,
+                period_type=period,
+                uses_smart_card=uses_smart_card,
+                card_type="NCMC" if uses_smart_card else "NONE",
+            )
+        )
+
+        weights = PreferenceWeights()
+        session = self._sessions.get_valid(req.session_token, touch=False)
+        if session is not None:
+            try:
+                assertion, consumer_cfg = self._sign_assertion(session.user_id)
+                with self._open_conn("commuter") as conn:
+                    with transaction(conn):
+                        prefs = self._prefs.get_for_authenticated_user(
+                            conn, signed_assertion=assertion, consumer_config=consumer_cfg
+                        )
+                        if prefs is not None:
+                            weights = PreferenceWeights.from_user_preferences(prefs)
+            except (DatabaseConfigError, DatabaseConnectionError, IdentityAssertionError):
+                pass
+
+        scorer = JourneyScorer(weights=weights)
+        scored = scorer.rank(plans, timetables=timetables, query_date=query_date, period_type=period) if plans else ()
+
+        plan_id = secrets.token_urlsafe(12)
+        alternatives: list[dict[str, Any]] = []
+        cache_entries: list[dict[str, Any]] = []
+        for idx, item in enumerate(scored):
+            plan = item.journey
+            segments_out = []
+            segments_db = []
+            for order, edge in enumerate(plan.segments, start=1):
+                is_walk = edge.edge_type == "WALK"
+                if is_walk:
+                    seg_dur = edge.walk_duration_min
+                    seg_dist_m = edge.walk_distance_m
+                    api_basis = "walk_estimated"
+                    db_basis = "walk_estimated"
+                else:
+                    seg_dur = edge.duration_min
+                    seg_dist_m = (edge.distance_km or 0.0) * 1000.0 if edge.distance_km is not None else 0.0
+                    api_basis = edge.duration_basis
+                    db_basis = "scheduled" if edge.duration_basis == "scheduled" else "headway_estimated"
+                seg_dict = {
+                    "segment_order": order,
+                    "segment_type": edge.edge_type,
+                    "route_id": None if is_walk else edge.route_id,
+                    "mode_id": None if is_walk else edge.mode_id,
+                    "from_stop_id": edge.from_stop_id,
+                    "to_stop_id": edge.to_stop_id,
+                    "duration_min": _json_safe(seg_dur),
+                    "distance_m": round(seg_dist_m, 2),
+                    "wait_min": 0,
+                    "duration_basis": api_basis,
+                }
+                segments_out.append(seg_dict)
+                segments_db.append({
+                    "segment_order": order,
+                    "segment_type": edge.edge_type,
+                    "route_id": None if is_walk else edge.route_id,
+                    "from_stop_id": edge.from_stop_id,
+                    "to_stop_id": edge.to_stop_id,
+                    "duration_min": Decimal(str(round(seg_dur or 0.0, 2))).quantize(Decimal("0.01")),
+                    "distance_m": Decimal(str(round(seg_dist_m or 0.0, 2))).quantize(Decimal("0.01")),
+                    "wait_min": Decimal("0.00"),
+                    "fare_inr": None,
+                    "duration_basis": db_basis,
+                })
+
+            total_dur = None if plan.total_duration_min is None else round(plan.total_duration_min, 2)
+            total_wait = None if plan.waiting_duration_min is None else round(plan.waiting_duration_min, 2)
+            fare_val = plan.fare_amount_inr if plan.fare_status in ("VERIFIED", "PROVISIONAL") else None
+            rec_label = "Recommended" if item.ranking_position == 1 else f"Rank #{item.ranking_position}"
+            alternatives.append({
+                "plan_id": plan_id,
+                "option_index": idx,
+                "recommendation": rec_label,
+                "modes": list(plan.modes),
+                "primary_route_id": plan.route_ids[0] if plan.route_ids else None,
+                "total_duration_min": total_dur,
+                "total_walk_m": round(plan.walking_distance_m, 2),
+                "total_wait_min": total_wait,
+                "transfer_count": plan.transfer_count,
+                "total_fare_inr": _json_safe(fare_val),
+                "fare_status": plan.fare_status,
+                "composite_score": _json_safe(round(float(item.composite_score), 2)),
+                "heuristic_stability_indicator": _json_safe(round(float(item.stability.score), 2)),
+                "stability_label": item.stability.label,
+                "segments": segments_out,
+            })
+            cache_entries.append({
+                "origin_stop_id": plan.origin_stop_id,
+                "destination_stop_id": plan.destination_stop_id,
+                "period_type": period,
+                "total_duration_min": Decimal(str(total_dur if total_dur is not None else 0)).quantize(Decimal("0.01")),
+                "total_walk_m": Decimal(str(round(plan.walking_distance_m, 2))).quantize(Decimal("0.01")),
+                "total_wait_min": Decimal(str(total_wait if total_wait is not None else 0)).quantize(Decimal("0.01")),
+                "transfer_count": plan.transfer_count,
+                "total_fare_inr": None if plan.fare_status != "VERIFIED" or plan.fare_amount_inr is None else plan.fare_amount_inr,
+                "composite_score": Decimal(str(round(float(item.composite_score), 2))).quantize(Decimal("0.01")),
+                "heuristic_stability_indicator": Decimal(str(round(float(item.stability.score), 2))).quantize(Decimal("0.01")),
+                "stability_basis": "heuristic_estimated_headway",
+                "segments": segments_db,
+            })
+
+        if session is not None and cache_entries:
+            session.store_plan(plan_id, cache_entries)
+
+        return APIResponse(
+            status=200,
+            payload={
+                "plan_id": plan_id,
+                "period_type": period,
+                "alternatives": alternatives,
+                "limitations": (
+                    "Only explicit recorded edges are traversed; nearby coordinates do not create pedestrian links. "
+                    "Stability is a heuristic estimate, not observed reliability."
+                ),
+            },
+        )
+
+    # ------------------------------------------------------------------
+    # History & Favourites (Authenticated + RLS-enforced)
+    # ------------------------------------------------------------------
+    def _handle_get_history(self, req: APIRequest) -> APIResponse:
+        session, err = self._require_auth(req)
+        if err is not None:
+            return err
+        assert session is not None
+        assertion, consumer_cfg = self._sign_assertion(session.user_id)
+        with self._open_conn("commuter") as conn:
+            with transaction(conn):
+                journeys = self._journeys.list_journeys_for_authenticated_user(
+                    conn, signed_assertion=assertion, consumer_config=consumer_cfg, limit=50
+                )
+        return APIResponse(
+            status=200,
+            payload={
+                "history": [
+                    {
+                        "journey_id": j.journey_id,
+                        "origin_stop_id": j.origin_stop_id,
+                        "destination_stop_id": j.destination_stop_id,
+                        "period_type": j.period_type,
+                        "total_duration_min": _json_safe(j.total_duration_min),
+                        "total_walk_m": _json_safe(j.total_walk_m),
+                        "total_wait_min": _json_safe(j.total_wait_min),
+                        "transfer_count": j.transfer_count,
+                        "total_fare_inr": _json_safe(j.total_fare_inr),
+                        "fare_status": "VERIFIED" if j.total_fare_inr is not None else "UNAVAILABLE",
+                        "composite_score": _json_safe(j.composite_score),
+                        "heuristic_stability_indicator": _json_safe(j.heuristic_stability_indicator),
+                        "data_origin": "recorded_journey",
+                        "created_at": _json_safe(j.created_at),
+                    }
+                    for j in journeys
+                ]
+            },
+        )
+
+    def _handle_save_history(self, req: APIRequest) -> APIResponse:
+        session, err = self._require_auth(req)
+        if err is not None:
+            return err
+        assert session is not None
+        csrf_err = self._require_csrf(req, session)
+        if csrf_err is not None:
+            return csrf_err
+
+        body = self._require_json_object(req)
+        plan_id = body.get("plan_id")
+        option_index = body.get("option_index")
+        journey_id_raw = body.get("journey_id")
+
+        assertion, consumer_cfg = self._sign_assertion(session.user_id)
+        with self._open_conn("commuter") as conn:
+            with transaction(conn):
+                if plan_id is not None and option_index is not None:
+                    cached = session.get_plan_option(str(plan_id), option_index)
+                    if cached is None:
+                        return _error_response(404, "PLAN_NOT_FOUND", "Plan option expired or not found in session.")
+                    segs = tuple(
+                        WalkSegment(
+                            segment_order=s["segment_order"],
+                            route_id=None,
+                            from_stop_id=s["from_stop_id"],
+                            to_stop_id=s["to_stop_id"],
+                            duration_min=s["duration_min"],
+                            distance_m=s["distance_m"],
+                            wait_min=s["wait_min"],
+                            fare_inr=s["fare_inr"],
+                            duration_basis=s["duration_basis"],
+                        )
+                        if s["segment_type"] == "WALK"
+                        else TransitSegment(
+                            segment_order=s["segment_order"],
+                            route_id=s["route_id"],
+                            from_stop_id=s["from_stop_id"],
+                            to_stop_id=s["to_stop_id"],
+                            duration_min=s["duration_min"],
+                            distance_m=s["distance_m"],
+                            wait_min=s["wait_min"],
+                            fare_inr=s["fare_inr"],
+                            duration_basis=s["duration_basis"],
+                        )
+                        for s in cached["segments"]
+                    )
+                    journey = Journey(
+                        user_id=session.user_id,
+                        origin_stop_id=cached["origin_stop_id"],
+                        destination_stop_id=cached["destination_stop_id"],
+                        period_type=cached["period_type"],
+                        total_duration_min=cached["total_duration_min"],
+                        total_walk_m=cached["total_walk_m"],
+                        total_wait_min=cached["total_wait_min"],
+                        transfer_count=cached["transfer_count"],
+                        total_fare_inr=cached["total_fare_inr"],
+                        composite_score=cached["composite_score"],
+                        heuristic_stability_indicator=cached["heuristic_stability_indicator"],
+                        stability_basis=cached["stability_basis"],
+                        segments=segs,
+                    )
+                    journey_id = self._journeys.record_journey(
+                        conn, journey, signed_assertion=assertion, consumer_config=consumer_cfg
+                    )
+                elif isinstance(journey_id_raw, int) and not isinstance(journey_id_raw, bool) and journey_id_raw > 0:
+                    existing = self._journeys.get_journey_by_id(
+                        conn, journey_id_raw, signed_assertion=assertion, consumer_config=consumer_cfg
+                    )
+                    if existing is None:
+                        return _error_response(404, "NOT_FOUND", "Journey not found for this account.")
+                    journey_id = journey_id_raw
+                else:
+                    raise ValidationError("Provide either (plan_id, option_index) or an existing owned journey_id.")
+
+                history_id = self._admin.record_journey_history(
+                    conn,
+                    user_id=session.user_id,
+                    journey_id=journey_id,
+                    trip_frequency_per_month=1,
+                    data_origin="gtfs_community",
+                )
+
+        return APIResponse(status=201, payload={"history_id": history_id, "journey_id": journey_id})
+
+    def _handle_get_favourites(self, req: APIRequest) -> APIResponse:
+        session, err = self._require_auth(req)
+        if err is not None:
+            return err
+        assert session is not None
+        assertion, consumer_cfg = self._sign_assertion(session.user_id)
+        with self._open_conn("commuter") as conn:
+            with transaction(conn):
+                items = self._favourites.list_for_authenticated_user(
+                    conn, signed_assertion=assertion, consumer_config=consumer_cfg
+                )
+        return APIResponse(status=200, payload={"favourites": _json_safe(items)})
+
+    def _handle_save_favourite(self, req: APIRequest) -> APIResponse:
+        session, err = self._require_auth(req)
+        if err is not None:
+            return err
+        assert session is not None
+        csrf_err = self._require_csrf(req, session)
+        if csrf_err is not None:
+            return csrf_err
+        body = self._require_json_object(req)
+        assertion, consumer_cfg = self._sign_assertion(session.user_id)
+        with self._open_conn("commuter") as conn:
+            with transaction(conn):
+                fav_id = self._favourites.save_favourite(
+                    conn,
+                    origin_stop_id=body.get("origin_stop_id"),
+                    destination_stop_id=body.get("destination_stop_id"),
+                    label_name=body.get("label_name"),
+                    route_id=body.get("route_id"),
+                    signed_assertion=assertion,
+                    consumer_config=consumer_cfg,
+                )
+        return APIResponse(status=201, payload={"favourite_id": fav_id})
+
+    def _handle_delete_favourite(self, req: APIRequest, favourite_id: int) -> APIResponse:
+        session, err = self._require_auth(req)
+        if err is not None:
+            return err
+        assert session is not None
+        csrf_err = self._require_csrf(req, session)
+        if csrf_err is not None:
+            return csrf_err
+        assertion, consumer_cfg = self._sign_assertion(session.user_id)
+        with self._open_conn("commuter") as conn:
+            with transaction(conn):
+                deleted = self._favourites.delete_favourite(
+                    conn, favourite_id, signed_assertion=assertion, consumer_config=consumer_cfg
+                )
+        if not deleted:
+            return _error_response(404, "NOT_FOUND", "Favourite route not found for this account.")
+        return APIResponse(status=200, payload={"deleted": True, "favourite_id": favourite_id})
+
+    # ------------------------------------------------------------------
+    # Administrator CRUD & Admin Provisioning (P12-T04)
+    # ------------------------------------------------------------------
+    def _handle_provision_admin(self, req: APIRequest) -> APIResponse:
+        session, err = self._require_admin(req)
+        if err is not None:
+            return err
+        assert session is not None
+        body = self._require_json_object(req)
+        full_name = validate_non_empty_str(body.get("full_name"), "full_name", min_length=2, max_length=120)
+        email = validate_email(body.get("email"))
+        password = body.get("password")
+        if not isinstance(password, str) or len(password) < 8:
+            raise ValidationError("Password must be at least 8 characters.")
+
+        pw_hash = hash_password(password)
+        with self._open_conn("admin") as conn:
+            with transaction(conn):
+                created = self._admin.provision_admin_user(
+                    conn,
+                    full_name=full_name,
+                    email=email,
+                    password_hash=pw_hash,
+                    provisioned_by_user_id=session.user_id,
+                )
+        return APIResponse(status=201, payload={"user": _json_safe(created)})
+
+    def _handle_admin_stop(self, req: APIRequest, *, stop_id: str | None) -> APIResponse:
+        session, err = self._require_admin(req)
+        if err is not None:
+            return err
+        assert session is not None
+        body = self._require_json_object(req)
+        stop = TransportStop(
+            stop_id=stop_id or body.get("stop_id"),
+            stop_name=body.get("stop_name"),
+            mode_id=body.get("mode_id"),
+            latitude=_parse_decimal_field(body.get("latitude"), "latitude"),
+            longitude=_parse_decimal_field(body.get("longitude"), "longitude"),
+            zone_code=body.get("zone_code") or None,
+            is_interchange=_parse_bool_field(body.get("is_interchange"), "is_interchange", default=False),
+            data_origin=body.get("data_origin"),
+            source_record_id=body.get("source_record_id"),
+        )
+        with self._open_conn("admin") as conn:
+            with transaction(conn):
+                if stop_id is None:
+                    saved = self._admin.create_stop(conn, stop, changed_by=f"user:{session.user_id}")
+                    return APIResponse(status=201, payload={"stop": _serialize_stop(saved)})
+                saved = self._admin.update_stop(conn, stop, changed_by=f"user:{session.user_id}")
+                if saved is None:
+                    return _error_response(404, "NOT_FOUND", "Stop not found.")
+                return APIResponse(status=200, payload={"stop": _serialize_stop(saved)})
+
+    def _handle_admin_route(self, req: APIRequest, *, route_id: str | None) -> APIResponse:
+        session, err = self._require_admin(req)
+        if err is not None:
+            return err
+        body = self._require_json_object(req)
+        route = TransportRoute(
+            route_id=route_id or body.get("route_id"),
+            operator_id=body.get("operator_id"),
+            mode_id=body.get("mode_id"),
+            route_code=body.get("route_code"),
+            route_name=body.get("route_name"),
+            corridor_name=body.get("corridor_name") or None,
+            operational_section=body.get("operational_section") or None,
+            origin_stop_id=body.get("origin_stop_id"),
+            destination_stop_id=body.get("destination_stop_id"),
+            is_active=_parse_bool_field(body.get("is_active"), "is_active", default=True),
+            effective_from=_parse_date_field(body.get("effective_from"), "effective_from", required=True),
+            effective_to=_parse_date_field(body.get("effective_to"), "effective_to", required=False),
+            data_origin=body.get("data_origin"),
+            source_record_id=body.get("source_record_id"),
+        )
+        with self._open_conn("admin") as conn:
+            with transaction(conn):
+                if route_id is None:
+                    saved = self._admin.create_route(conn, route)
+                    return APIResponse(status=201, payload={"route": _serialize_route(saved)})
+                saved = self._admin.update_route(conn, route)
+                if saved is None:
+                    return _error_response(404, "NOT_FOUND", "Route not found.")
+                return APIResponse(status=200, payload={"route": _serialize_route(saved)})
+
+    def _handle_admin_timetable(self, req: APIRequest, *, timetable_id: str | None) -> APIResponse:
+        session, err = self._require_admin(req)
+        if err is not None:
+            return err
+        assert session is not None
+        body = self._require_json_object(req)
+        tt = Timetable(
+            timetable_id=timetable_id or body.get("timetable_id"),
+            route_id=body.get("route_id"),
+            day_type=validate_choice(str(body.get("day_type") or "").upper(), "day_type", DAY_TYPES),
+            period_type=validate_choice(str(body.get("period_type") or "").upper(), "period_type", PERIOD_TYPES),
+            first_departure=body.get("first_departure") or None,
+            last_departure=body.get("last_departure") or None,
+            headway_minutes=_parse_decimal_field(body.get("headway_minutes"), "headway_minutes"),
+            effective_from=_parse_date_field(body.get("effective_from"), "effective_from", required=True),
+            effective_to=_parse_date_field(body.get("effective_to"), "effective_to", required=False),
+            is_estimated=_parse_bool_field(body.get("is_estimated"), "is_estimated", default=False),
+            source_record_id=body.get("source_record_id"),
+        )
+        with self._open_conn("admin") as conn:
+            with transaction(conn):
+                if timetable_id is None:
+                    saved = self._admin.create_timetable(conn, tt, changed_by=f"user:{session.user_id}")
+                    return APIResponse(status=201, payload={"timetable": _serialize_timetable(saved)})
+                saved = self._admin.update_timetable(conn, tt, changed_by=f"user:{session.user_id}")
+                if saved is None:
+                    return _error_response(404, "NOT_FOUND", "Timetable not found.")
+                return APIResponse(status=200, payload={"timetable": _serialize_timetable(saved)})
+
+    def _handle_admin_fare(self, req: APIRequest, *, fare_rule_id: str | None) -> APIResponse:
+        session, err = self._require_admin(req)
+        if err is not None:
+            return err
+        body = self._require_json_object(req)
+        rule = FareRule(
+            fare_rule_id=fare_rule_id or body.get("fare_rule_id"),
+            mode_id=body.get("mode_id"),
+            rider_category=validate_choice(str(body.get("rider_category") or "ADULT").upper(), "rider_category", RIDER_CATEGORIES),
+            metric_type=body.get("metric_type"),
+            from_zone=body.get("from_zone") or None,
+            to_zone=body.get("to_zone") or None,
+            min_value=_parse_decimal_field(body.get("min_value"), "min_value"),
+            max_value=_parse_decimal_field(body.get("max_value"), "max_value"),
+            base_fare_inr=_parse_decimal_field(body.get("base_fare_inr"), "base_fare_inr", required=True),
+            smart_card_discount_pct=_parse_decimal_field(body.get("smart_card_discount_pct"), "smart_card_discount_pct") or Decimal("0.00"),
+            effective_from=_parse_date_field(body.get("effective_from"), "effective_from", required=True),
+            effective_to=_parse_date_field(body.get("effective_to"), "effective_to", required=False),
+            review_status=body.get("review_status"),
+            data_origin=body.get("data_origin"),
+            source_record_id=body.get("source_record_id"),
+        )
+        with self._open_conn("admin") as conn:
+            with transaction(conn):
+                if fare_rule_id is None:
+                    saved = self._admin.create_fare_rule(conn, rule)
+                    return APIResponse(status=201, payload={"fare_rule": _serialize_fare_rule(saved)})
+                saved = self._admin.update_fare_rule(conn, rule)
+                if saved is None:
+                    return _error_response(404, "NOT_FOUND", "Fare rule not found.")
+                return APIResponse(status=200, payload={"fare_rule": _serialize_fare_rule(saved)})
+
+
+__all__ = ["APIRequest", "APIResponse", "RoutifyAPIHandlers", "SESSION_COOKIE_NAME"]

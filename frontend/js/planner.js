@@ -244,7 +244,11 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
 
   const saveHistory = async (option) => {
     try {
-      await api.post("/api/history", { journey_id: option.journey_id });
+      const payload =
+        option.plan_id !== undefined && option.option_index !== undefined
+          ? { plan_id: option.plan_id, option_index: option.option_index }
+          : { journey_id: option.journey_id };
+      await api.post("/api/history", payload);
       showStatusBanner(statusRegion, {
         kind: "success",
         title: "Saved to history",
