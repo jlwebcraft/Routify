@@ -63,9 +63,13 @@ import {
   formatDistance,
   formatDuration,
   formatFareDisplay,
+  formatLocationDisplay,
+  formatRecommendationBadge,
   formatRouteSummary,
   formatSegmentDetail,
   formatTransferNote,
+  formatWalkCellText,
+  validateLocationPlannerInput,
   validatePlannerInput,
 } from "./frontend/js/planner.js";
 import {
@@ -246,6 +250,35 @@ const segWithWait = formatSegmentDetail({
   duration_basis: "scheduled",
 });
 assert.ok(segWithWait.includes("Wait 4.5 min"));
+
+assert.equal(validateLocationPlannerInput({ origin_location: null, destination_location: null, period: "PEAK" }).valid, false);
+assert.equal(validateLocationPlannerInput({
+  origin_location: { latitude: 23.0124, longitude: 72.5637 },
+  destination_location: { latitude: 23.0124, longitude: 72.5637 },
+  period: "PEAK",
+}).valid, false);
+assert.equal(validateLocationPlannerInput({
+  origin_location: { latitude: 23.0124, longitude: 72.5637, label: "Paldi" },
+  destination_location: { latitude: 23.0381, longitude: 72.5467, label: "GU" },
+  max_walk_m: 1000,
+  period: "PEAK",
+}).valid, true);
+assert.equal(formatLocationDisplay({ latitude: 23.0124, longitude: 72.5637, label: "Paldi" }), "Paldi (23.01240, 72.56370)");
+assert.equal(formatWalkCellText({ walk_status: "UNAVAILABLE" }), "Unavailable");
+assert.equal(formatWalkCellText({ walk_status: "same_stop_no_walk" }), "0 m (same-stop)");
+assert.equal(formatWalkCellText({ walk_status: "AVAILABLE", total_walk_m: 450, total_walk_min: 6.0 }), "450 m (6.0 min)");
+assert.equal(formatRecommendationBadge({ recommendation_label: "Best overall", also_qualifies_labels: ["Fewest transfers"] }), "Best overall · also Fewest transfers");
+const accessSeg = formatSegmentDetail({
+  segment_type: "WALK",
+  walk_kind: "ACCESS",
+  from_stop_id: "Paldi",
+  to_stop_id: "AMC_186",
+  duration_min: 4.0,
+  distance_m: 300,
+  walk_provenance: "osm_valhalla_pedestrian",
+});
+assert.ok(accessSeg.startsWith("Access walk: Paldi → AMC_186"));
+assert.ok(accessSeg.includes("osm_valhalla_pedestrian"));
 
 const sampleStops = [
   { stop_id: "ST-1", stop_name: "Alpha Gate", mode_id: "BRTS", zone_code: "Z1", data_origin: "gtfs_community" },

@@ -76,3 +76,7 @@
   - Verify `.env` and credentials are never tracked by Git (`git status`, `git diff`).
   - Verify no unapproved dependencies (`react`, `flask`, `fastapi`, `express`, `mongodb`, etc.) exist in `requirements.txt` or source imports.
 - **Regression Discipline:** Record baseline pass counts before edits; after edits, full relevant suite must pass with `0` skipped/relaxed assertions before claiming `VERDICT: PASS`.
+- **Location-Based Routing & Recommendation Tests (`tests/test_location_routing.py`):**
+  - Coordinate validation (valid, `NaN`/`Inf`/`bool`/string/missing, out-of-study-area, identical points), mode-diverse nearby candidate discovery, Nominatim caching/rate-limiting/`503` handling.
+  - Pedestrian routing (Valhalla matrix with exact `4.5 km/h` duration, offline local OSM fallback, explicit `UNAVAILABLE` never `0 m` or Haversine, strict `4` eligible / `11` rejected Phase 2 interchange enforcement).
+  - Recommendation selection (`BEST_OVERALL`, `FASTEST`, `CHEAPEST`, `FEWEST_TRANSFERS`), superficial adjacent-stop deduplication, `VERIFIED`-only fare policy, complete-timing-only `FASTEST`, and access/egress walk inclusion.

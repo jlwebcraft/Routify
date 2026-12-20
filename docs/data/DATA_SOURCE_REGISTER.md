@@ -37,6 +37,9 @@
 | DS-13 | Urban Mobility Literature (CEPT, ITDP India, WRI India) | Academic / Policy Literature | `PARTIALLY_AVAILABLE` | Methodology context only; not structured route/stop datasets |
 | DS-14 | Manual Official Portal & Geo-Verified Collection | Manual Collection | `VERIFIED_AVAILABLE` | Produced `metro_manual_baseline.csv` (`57` rows) and `interchange_hubs.csv` (`15` hubs); `amts_fares_manual.csv` omitted due to `DS-05` unavailability |
 | DS-15 | Routify Deterministic Synthetic Dataset | Synthetic Demonstration Data | `NOT_YET_VERIFIED` | Deferred strictly to Phase 2 (`data/synthetic/`) |
+| DS-16 | OpenStreetMap Nominatim Geocoding (`nominatim.openstreetmap.org`) | Open Geospatial API | `VERIFIED_AVAILABLE` | Explicit user-triggered search proxy (`GET /api/locations/search`), ≥ 1.05 s rate limit, cached, ODbL v1.0 attribution |
+| DS-17 | Valhalla FOSSGIS Pedestrian Matrix (`valhalla1.openstreetmap.de`) | Open Pedestrian Routing API | `VERIFIED_AVAILABLE` | Verified real pedestrian costing (`3.967 km` / `2886.5 s` ≈ `4.95 km/h` Paldi→GU); OSRM demo rejected (`49.2 km/h` car speed on foot profile) |
+| DS-18 | Ride-Hailing APIs (Uber, Ola, Rapido, Bharat Taxi) | Commercial Mobility APIs | `UNAVAILABLE` | Audited in [RIDE_HAILING_API_FEASIBILITY.md](../analysis/RIDE_HAILING_API_FEASIBILITY.md); excluded (terms restrictions / invite-only / no public API) |
 
 ---
 

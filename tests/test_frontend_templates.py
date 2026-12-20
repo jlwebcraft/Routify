@@ -103,8 +103,22 @@ class FrontendTemplateTests(unittest.TestCase):
                 for link in parser.local_links:
                     target = (FRONTEND / link.split("#", 1)[0]).resolve()
                     self.assertTrue(target.is_file(), f"broken local link {link} in {name}")
-                self.assertEqual(parser.scripts, [{"type": "module", "src": "js/main.js"}],
-                                 f"unexpected script tags in {name}: {parser.scripts}")
+                if name == "planner.html":
+                    self.assertEqual(
+                        parser.scripts,
+                        [
+                            {
+                                "src": "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js",
+                                "integrity": "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=",
+                                "crossorigin": "",
+                            },
+                            {"type": "module", "src": "js/main.js"},
+                        ],
+                        f"unexpected script tags in {name}: {parser.scripts}",
+                    )
+                else:
+                    self.assertEqual(parser.scripts, [{"type": "module", "src": "js/main.js"}],
+                                     f"unexpected script tags in {name}: {parser.scripts}")
                 self.assertTrue(parser.body_page, f"missing data-page on body in {name}")
                 self.assertTrue((FRONTEND / "js" / "main.js").is_file())
 

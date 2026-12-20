@@ -101,6 +101,8 @@ python -m routify.api.server
 
 Open `http://127.0.0.1:8000/`. *(Academic localhost prototype only — do not expose publicly.)*
 
+> **Restarting after backend code updates:** Static HTML/CSS/JS edits are served immediately on reload. If Python files under `src/routify/` change, run `.\scripts\stop_routify.ps1; .\scripts\start_routify.ps1` so the API loads the updated modules. Location search (`GET /api/locations/search`), Leaflet map tiles, and Valhalla pedestrian routing require outbound HTTPS access; when offline, local OSM footway fallback and stop-to-stop planning remain available with honest `UNAVAILABLE` walk status.
+
 ### B. Static UI Preview Only (no API)
 
 ```powershell

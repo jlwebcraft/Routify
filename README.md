@@ -2,7 +2,7 @@
 
 **Academic Project:** End-Semester Project, Lok Jagruti University (LJU)  
 **Repository:** https://github.com/jlwebcraft/Routify  
-**Current Status:** Phases 0–14 Complete (`P02-T06` intentionally deferred per no-synthetic boundary) · **431 Tests Passing (`VERDICT: PASS`)**
+**Current Status:** Phases 0–14 Complete (`P02-T06` intentionally deferred per no-synthetic boundary) + Post-Completion Location-Based Routing & Recommendations · **452 Tests Passing (`VERDICT: PASS`)**
 
 ---
 
@@ -99,6 +99,8 @@ Start with [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md) for step-by-step installat
 - **Academic Demo Guide (LJU):** [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md)
 - **Frontend Guide (Phases 10–11):** [docs/FRONTEND_GUIDE.md](docs/FRONTEND_GUIDE.md)
 - **Phase 13 Verification Report:** [docs/testing/VERIFICATION_REPORT.md](docs/testing/VERIFICATION_REPORT.md)
+- **Location-Based Routing Design:** [docs/analysis/LOCATION_BASED_ROUTING_DESIGN.md](docs/analysis/LOCATION_BASED_ROUTING_DESIGN.md)
+- **Ride-Hailing API Feasibility:** [docs/analysis/RIDE_HAILING_API_FEASIBILITY.md](docs/analysis/RIDE_HAILING_API_FEASIBILITY.md)
 - **Project Overview & Scope Boundaries:** [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md)
 - **Approved Technology Stack:** [docs/TECH_STACK.md](docs/TECH_STACK.md)
 - **System Architecture & Prototype Security:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)

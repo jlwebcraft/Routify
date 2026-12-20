@@ -12,7 +12,7 @@ import math
 import re
 import secrets
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any, Callable, Iterator, Mapping
@@ -34,9 +34,22 @@ from routify.db.dao.favourite_dao import FavouriteRouteDAO
 from routify.db.dao.journey_dao import JourneyDAO
 from routify.db.dao.transport_dao import TransportDAO
 from routify.db.dao.user_dao import UserDAO, UserPreferencesDAO
-from routify.engine.directory import StopDirectory
+from routify.engine.directory import StopDirectory, _haversine_m
 from routify.engine.graph import RouteStopRecord, TransitGraph
+from routify.engine.location import (
+    GeocodingUnavailableError,
+    NominatimGeocoder,
+    OSM_ATTRIBUTION,
+    find_nearby_stop_candidates,
+    parse_geo_location,
+)
+from routify.engine.pedestrian import (
+    PROVENANCE_SAME_STOP,
+    PedestrianRouter,
+    PedestrianWalkResult,
+)
 from routify.engine.planner import JourneyPlan, JourneyPlanner
+from routify.engine.recommendations import select_recommendations
 from routify.engine.scoring import JourneyScorer, PreferenceWeights
 from routify.exceptions import (
     AuthenticationError,
@@ -271,6 +284,8 @@ class RoutifyAPIHandlers:
         journey_dao: JourneyDAO | None = None,
         favourite_dao: FavouriteRouteDAO | None = None,
         admin_dao: AdminDAO | None = None,
+        geocoder: NominatimGeocoder | None = None,
+        pedestrian_router: PedestrianRouter | None = None,
     ) -> None:
         self._config = config
         self._sessions = sessions
@@ -282,6 +297,8 @@ class RoutifyAPIHandlers:
         self._journeys = journey_dao or JourneyDAO()
         self._favourites = favourite_dao or FavouriteRouteDAO()
         self._admin = admin_dao or AdminDAO()
+        self._geocoder = geocoder or NominatimGeocoder()
+        self._pedestrian = pedestrian_router or PedestrianRouter()
 
     @contextmanager
     def _open_conn(self, profile: str) -> Iterator[Any]:
@@ -391,7 +408,9 @@ class RoutifyAPIHandlers:
             if method == "PUT":
                 return self._handle_update_preferences(req)
 
-        # --- Transit & journey endpoints (P12-T03) ---
+        # --- Transit & journey endpoints (P12-T03 + location-based enhancement) ---
+        if path == "/api/locations/search" and method == "GET":
+            return self._handle_search_locations(req)
         if path == "/api/stops" and method == "GET":
             return self._handle_list_stops(req)
         if path == "/api/stops/nearby" and method == "GET":
@@ -752,8 +771,572 @@ class RoutifyAPIHandlers:
             filtered.append(_serialize_route(route))
         return APIResponse(status=200, payload={"routes": filtered})
 
+    def _handle_search_locations(self, req: APIRequest) -> APIResponse:
+        q = _query_first(req.query, "q")
+        if not q:
+            raise ValidationError("q query parameter is required.")
+        limit_raw = _query_first(req.query, "limit") or "5"
+        try:
+            limit = int(limit_raw)
+        except ValueError as exc:
+            raise ValidationError("limit must be an integer between 1 and 6.") from exc
+        try:
+            places, from_cache = self._geocoder.search(q, limit=limit)
+        except GeocodingUnavailableError:
+            return _error_response(
+                503,
+                "GEOCODING_UNAVAILABLE",
+                "Location search service is currently unavailable. Select a point directly on the map or try again.",
+            )
+        return APIResponse(
+            status=200,
+            payload={
+                "status": "AVAILABLE" if places else "NO_RESULTS",
+                "provider": "OSM Nominatim",
+                "attribution": OSM_ATTRIBUTION,
+                "cached": from_cache,
+                "locations": [p.to_dict() for p in places],
+            },
+        )
+
+    def _plan_stop_pair_location(
+        self,
+        req: APIRequest,
+        body: Mapping[str, Any],
+    ) -> APIResponse:
+        """Plan location-based multimodal journeys with genuine pedestrian access & egress."""
+        if "origin_location" not in body or "destination_location" not in body:
+            raise ValidationError("Both origin_location and destination_location are required for location-based planning.")
+        origin_loc = parse_geo_location(body.get("origin_location"), "origin_location")
+        dest_loc = parse_geo_location(body.get("destination_location"), "destination_location")
+        if _haversine_m((origin_loc.latitude, origin_loc.longitude), (dest_loc.latitude, dest_loc.longitude)) < 15.0:
+            raise ValidationError("Destination location must be distinct from origin location.")
+
+        period = validate_choice(str(body.get("period_type") or "ALL_DAY").upper(), "period_type", PERIOD_TYPES)
+        uses_smart_card = _parse_bool_field(body.get("uses_smart_card"), "uses_smart_card", default=False)
+        query_date = _parse_date_field(body.get("query_date"), "query_date", required=False) or date.today()
+        max_transfers_raw = body.get("max_transfers", 1)
+        if isinstance(max_transfers_raw, bool) or not isinstance(max_transfers_raw, int) or max_transfers_raw not in (0, 1):
+            raise ValidationError("max_transfers must be 0 or 1.")
+        max_transfers = max_transfers_raw
+
+        max_walk_raw = body.get("max_walk_m", 1000)
+        if isinstance(max_walk_raw, bool) or not isinstance(max_walk_raw, (int, float)):
+            raise ValidationError("max_walk_m must be a finite number between 50 and 3000.")
+        max_walk_m = float(max_walk_raw)
+        if not math.isfinite(max_walk_m) or max_walk_m < 50.0 or max_walk_m > 3000.0:
+            raise ValidationError("max_walk_m must be between 50 and 3000 metres.")
+
+        with self._open_conn("analytics") as conn:
+            all_stops = self._transport.list_stops(conn)
+
+        origin_cands = find_nearby_stop_candidates(
+            origin_loc, all_stops, max_straight_line_m=max_walk_m * 1.15, max_candidates=5
+        )
+        dest_cands = find_nearby_stop_candidates(
+            dest_loc, all_stops, max_straight_line_m=max_walk_m * 1.15, max_candidates=5
+        )
+
+        # Resolve genuine pedestrian access & egress distances (never Haversine or 0 m!).
+        origin_walks = self._pedestrian.one_to_many(
+            (origin_loc.latitude, origin_loc.longitude),
+            [(float(c.stop.latitude), float(c.stop.longitude)) for c in origin_cands],
+        ) if origin_cands else []
+        dest_walks = self._pedestrian.many_to_one(
+            [(float(c.stop.latitude), float(c.stop.longitude)) for c in dest_cands],
+            (dest_loc.latitude, dest_loc.longitude),
+        ) if dest_cands else []
+
+        boarding_eligible: list[tuple[TransportStop, PedestrianWalkResult]] = []
+        access_unavailable = 0
+        access_too_far = 0
+        for cand, walk in zip(origin_cands, origin_walks):
+            if not walk.is_available:
+                access_unavailable += 1
+            elif (walk.distance_m or 0.0) <= max_walk_m:
+                boarding_eligible.append((cand.stop, walk))
+            else:
+                access_too_far += 1
+        boarding_eligible.sort(key=lambda item: (item[1].distance_m or 0.0, item[0].stop_id))
+        boarding_eligible = boarding_eligible[:4]
+
+        alighting_eligible: list[tuple[TransportStop, PedestrianWalkResult]] = []
+        egress_unavailable = 0
+        egress_too_far = 0
+        for cand, walk in zip(dest_cands, dest_walks):
+            if not walk.is_available:
+                egress_unavailable += 1
+            elif (walk.distance_m or 0.0) <= max_walk_m:
+                alighting_eligible.append((cand.stop, walk))
+            else:
+                egress_too_far += 1
+        alighting_eligible.sort(key=lambda item: (item[1].distance_m or 0.0, item[0].stop_id))
+        alighting_eligible = alighting_eligible[:4]
+
+        walk_summary = {
+            "max_walk_m": round(max_walk_m, 1),
+            "origin_candidates_checked": len(origin_cands),
+            "origin_accessible_stops": len(boarding_eligible),
+            "origin_unavailable_paths": access_unavailable,
+            "origin_exceeded_max_walk": access_too_far,
+            "destination_candidates_checked": len(dest_cands),
+            "destination_accessible_stops": len(alighting_eligible),
+            "destination_unavailable_paths": egress_unavailable,
+            "destination_exceeded_max_walk": egress_too_far,
+            "access_stops": [
+                {
+                    "stop_id": s.stop_id,
+                    "stop_name": s.stop_name,
+                    "mode_id": s.mode_id,
+                    "walk": w.to_dict(),
+                }
+                for s, w in boarding_eligible
+            ],
+            "egress_stops": [
+                {
+                    "stop_id": s.stop_id,
+                    "stop_name": s.stop_name,
+                    "mode_id": s.mode_id,
+                    "walk": w.to_dict(),
+                }
+                for s, w in alighting_eligible
+            ],
+        }
+
+        if not boarding_eligible or not alighting_eligible:
+            empty_sel = select_recommendations([])
+            return APIResponse(
+                status=200,
+                payload={
+                    "input_mode": "LOCATION",
+                    "plan_id": secrets.token_urlsafe(12),
+                    "period_type": period,
+                    "origin_location": origin_loc.to_dict(),
+                    "destination_location": dest_loc.to_dict(),
+                    "walk_routing_summary": walk_summary,
+                    "recommendations": [],
+                    "alternatives": [],
+                    "omitted_categories": list(empty_sel.omitted_categories),
+                    "limitations": (
+                        "No genuine pedestrian access/egress path was available within the configured walking limit "
+                        f"({int(max_walk_m)} m) for at least one endpoint. Straight-line Haversine distance is never "
+                        "substituted as walking distance."
+                    ),
+                },
+            )
+
+        access_map = {s.stop_id: w for s, w in boarding_eligible}
+        egress_map = {s.stop_id: w for s, w in alighting_eligible}
+
+        # Batch-query candidate routes across all eligible (boarding, alighting) pairs.
+        pair_candidates: list[tuple[str, str]] = [
+            (b.stop_id, a.stop_id)
+            for b, _ in boarding_eligible
+            for a, _ in alighting_eligible
+            if b.stop_id != a.stop_id
+        ]
+
+        supports_batched = all(
+            hasattr(self._transport, name)
+            for name in (
+                "list_direct_candidate_route_ids",
+                "list_one_transfer_candidates",
+                "list_routes_by_ids",
+                "list_route_stops_batch",
+                "list_timetables_batch",
+                "list_stops_by_ids",
+            )
+        )
+
+        augmented_plans: list[tuple[JourneyPlan, PedestrianWalkResult, PedestrianWalkResult]] = []
+        timetables: list[Timetable] = []
+        used_tt_ids: set[str] = set()
+        seen_identities: set[tuple[Any, ...]] = set()
+
+        def _add_tts(tts: list[Timetable]) -> None:
+            for tt in tts:
+                if tt.timetable_id not in used_tt_ids:
+                    used_tt_ids.add(tt.timetable_id)
+                    timetables.append(tt)
+
+        if supports_batched and pair_candidates:
+            direct_by_pair: dict[tuple[str, str], list[str]] = {}
+            xfer_by_pair: dict[tuple[str, str], list[dict[str, object]]] = {}
+            all_route_ids: set[str] = set()
+            needed_stop_ids: set[str] = set(access_map.keys()) | set(egress_map.keys())
+
+            with self._open_conn("analytics") as conn:
+                for b_id, a_id in pair_candidates:
+                    d_ids = self._transport.list_direct_candidate_route_ids(conn, b_id, a_id, query_date=query_date)
+                    direct_by_pair[(b_id, a_id)] = d_ids
+                    all_route_ids.update(d_ids)
+                    # Only fetch 1-transfer pairs if fewer than 2 direct routes exist for this pair (keeps queries bounded).
+                    if max_transfers >= 1 and len(d_ids) < 2:
+                        xp = self._transport.list_one_transfer_candidates(
+                            conn, b_id, a_id, query_date=query_date, limit=4
+                        )
+                        xfer_by_pair[(b_id, a_id)] = xp
+                        for p in xp:
+                            all_route_ids.add(str(p["r1_id"]))
+                            all_route_ids.add(str(p["r2_id"]))
+                            needed_stop_ids.add(str(p["xfer_stop_id"]))
+                    else:
+                        xfer_by_pair[(b_id, a_id)] = []
+
+                if all_route_ids:
+                    routes_by_id = self._transport.list_routes_by_ids(conn, all_route_ids)
+                    rs_by_route = self._transport.list_route_stops_batch(conn, all_route_ids)
+                    tt_by_route = self._transport.list_timetables_batch(conn, all_route_ids)
+                    for route in routes_by_id.values():
+                        needed_stop_ids.add(route.origin_stop_id)
+                        needed_stop_ids.add(route.destination_stop_id)
+                    for rows in rs_by_route.values():
+                        for row in rows:
+                            needed_stop_ids.add(str(row["stop_id"]))
+                    stops_by_id = self._transport.list_stops_by_ids(conn, needed_stop_ids)
+
+                    candidate_modes = sorted({r.mode_id for r in routes_by_id.values()})
+                    zone_pairs: set[tuple[str, str]] = set()
+                    for b_id, a_id in pair_candidates:
+                        bs = stops_by_id.get(b_id)
+                        as_ = stops_by_id.get(a_id)
+                        if bs and as_ and bs.zone_code and as_.zone_code:
+                            zone_pairs.add((bs.zone_code, as_.zone_code))
+                        for p in xfer_by_pair.get((b_id, a_id), []):
+                            xs = stops_by_id.get(str(p["xfer_stop_id"]))
+                            if not xs:
+                                continue
+                            if bs and bs.zone_code and xs.zone_code:
+                                zone_pairs.add((bs.zone_code, xs.zone_code))
+                            if as_ and as_.zone_code and xs.zone_code:
+                                zone_pairs.add((xs.zone_code, as_.zone_code))
+                    fare_rules = self._fares.list_fare_rules_for_zone_pairs(
+                        conn,
+                        mode_ids=tuple(candidate_modes),
+                        query_date=query_date,
+                        zone_pairs=zone_pairs,
+                    )
+                else:
+                    routes_by_id, rs_by_route, tt_by_route, stops_by_id, fare_rules = {}, {}, {}, {}, []
+
+            graph_cache: dict[str, tuple[TransitGraph | None, list[Timetable]]] = {}
+
+            def _get_graph(rid: str) -> tuple[TransitGraph | None, list[Timetable]]:
+                if rid not in graph_cache:
+                    route = routes_by_id.get(rid)
+                    recs = [
+                        RouteStopRecord(
+                            route_id=rs["route_id"],
+                            direction=rs["direction"],
+                            stop_sequence=rs["stop_sequence"],
+                            stop_id=rs["stop_id"],
+                            cumulative_distance_km=rs["cumulative_distance_km"],
+                            scheduled_segment_minutes=rs["scheduled_segment_minutes"],
+                            is_estimated=rs["is_estimated"],
+                        )
+                        for rs in rs_by_route.get(rid, [])
+                    ]
+                    if route is None or not recs:
+                        graph_cache[rid] = (None, [])
+                    else:
+                        req_stops = {rec.stop_id for rec in recs} | {route.origin_stop_id, route.destination_stop_id}
+                        models = [stops_by_id[sid] for sid in req_stops if sid in stops_by_id]
+                        graph_cache[rid] = (
+                            TransitGraph.build(
+                                stops=models,
+                                routes=[route],
+                                route_stops=recs,
+                                transfers=(),
+                                infer_metro_reverse=True,
+                                allow_fallback_transfers=False,
+                            ),
+                            tt_by_route.get(rid, []),
+                        )
+                return graph_cache[rid]
+
+            for b_id, a_id in pair_candidates:
+                w_acc = access_map[b_id]
+                w_egr = egress_map[a_id]
+                walk_m = (w_acc.distance_m or 0.0) + (w_egr.distance_m or 0.0)
+                walk_min = (w_acc.duration_min or 0.0) + (w_egr.duration_min or 0.0)
+
+                def _augment(plan: JourneyPlan) -> JourneyPlan:
+                    total_dur = None if plan.total_duration_min is None else plan.total_duration_min + walk_min
+                    return replace(
+                        plan,
+                        walking_distance_m=plan.walking_distance_m + walk_m,
+                        walking_duration_min=plan.walking_duration_min + walk_min,
+                        total_duration_min=total_dur,
+                    )
+
+                for rid in direct_by_pair.get((b_id, a_id), []):
+                    g, tts = _get_graph(rid)
+                    if g is None:
+                        continue
+                    try:
+                        found = JourneyPlanner(g).plan(
+                            b_id,
+                            a_id,
+                            k=1,
+                            timetables=tts,
+                            fare_rules=fare_rules,
+                            query_date=query_date,
+                            period_type=period,
+                            uses_smart_card=uses_smart_card,
+                            card_type="NCMC" if uses_smart_card else "NONE",
+                        )
+                    except (EntityNotFoundError, ValidationError):
+                        continue
+                    _add_tts(tts)
+                    for plan in found:
+                        ident = (b_id, a_id, plan.route_identity)
+                        if ident not in seen_identities:
+                            seen_identities.add(ident)
+                            augmented_plans.append((_augment(plan), w_acc, w_egr))
+
+                for p in xfer_by_pair.get((b_id, a_id), []):
+                    r1_id, xfer_id, r2_id = str(p["r1_id"]), str(p["xfer_stop_id"]), str(p["r2_id"])
+                    g1, tts1 = _get_graph(r1_id)
+                    g2, tts2 = _get_graph(r2_id)
+                    if g1 is None or g2 is None:
+                        continue
+                    try:
+                        l1 = JourneyPlanner(g1).plan(
+                            b_id, xfer_id, k=1, timetables=tts1, fare_rules=fare_rules,
+                            query_date=query_date, period_type=period, uses_smart_card=uses_smart_card,
+                            card_type="NCMC" if uses_smart_card else "NONE",
+                        )
+                        l2 = JourneyPlanner(g2).plan(
+                            xfer_id, a_id, k=1, timetables=tts2, fare_rules=fare_rules,
+                            query_date=query_date, period_type=period, uses_smart_card=uses_smart_card,
+                            card_type="NCMC" if uses_smart_card else "NONE",
+                        )
+                    except (EntityNotFoundError, ValidationError):
+                        continue
+                    leg1, leg2 = l1[0], l2[0]
+                    s1 = {b_id} | {e.to_stop_id for e in leg1.segments}
+                    s2 = {xfer_id} | {e.to_stop_id for e in leg2.segments}
+                    if (s1 & s2) != {xfer_id}:
+                        continue
+                    cg = TransitGraph.build(
+                        stops=[stops_by_id[sid] for sid in (s1 | s2) if sid in stops_by_id],
+                        routes=[], route_stops=[], transfers=(),
+                        infer_metro_reverse=False, allow_fallback_transfers=False,
+                    )
+                    built = JourneyPlanner(cg)._build_result(
+                        origin=b_id, destination=a_id,
+                        edges=leg1.segments + leg2.segments,
+                        timetables=tuple(tts1) + tuple(tts2),
+                        fare_rules=tuple(fare_rules),
+                        query_date=query_date, day_type="DAILY", period_type=period,
+                        rider_category=None, uses_smart_card=uses_smart_card,
+                        card_type="NCMC" if uses_smart_card else "NONE",
+                        is_cross_phase_metro=False, walking_speed_kmph=4.5,
+                    )
+                    if built.transfer_count != 1:
+                        continue
+                    ident = (b_id, a_id, built.route_identity)
+                    if ident not in seen_identities:
+                        seen_identities.add(ident)
+                        _add_tts(tts1)
+                        _add_tts(tts2)
+                        augmented_plans.append((_augment(built), w_acc, w_egr))
+
+        weights = PreferenceWeights()
+        session = self._sessions.get_valid(req.session_token, touch=False)
+        if session is not None:
+            try:
+                assertion, consumer_cfg = self._sign_assertion(session.user_id)
+                with self._open_conn("commuter") as conn:
+                    with transaction(conn):
+                        prefs = self._prefs.get_for_authenticated_user(
+                            conn, signed_assertion=assertion, consumer_config=consumer_cfg
+                        )
+                        if prefs is not None:
+                            weights = PreferenceWeights.from_user_preferences(prefs)
+            except (DatabaseConfigError, DatabaseConnectionError, IdentityAssertionError):
+                pass
+
+        just_plans = [t[0] for t in augmented_plans]
+        walk_lookup = {id(t[0]): (t[1], t[2]) for t in augmented_plans}
+        scorer = JourneyScorer(weights=weights)
+        scored = scorer.rank(just_plans, timetables=timetables, query_date=query_date, period_type=period) if just_plans else ()
+
+        plan_id = secrets.token_urlsafe(12)
+        all_alternatives: list[dict[str, Any]] = []
+        cache_entries: list[dict[str, Any]] = []
+        stop_name_lookup = {s.stop_id: s.stop_name for s in all_stops}
+
+        for idx, item in enumerate(scored):
+            plan = item.journey
+            w_acc, w_egr = walk_lookup[id(plan)]
+            origin_label = origin_loc.label or f"{origin_loc.latitude:.5f}, {origin_loc.longitude:.5f}"
+            dest_label = dest_loc.label or f"{dest_loc.latitude:.5f}, {dest_loc.longitude:.5f}"
+
+            access_seg = {
+                "segment_order": 1,
+                "segment_type": "WALK",
+                "walk_kind": "ACCESS",
+                "route_id": None,
+                "mode_id": None,
+                "from_stop_id": origin_label,
+                "to_stop_id": plan.origin_stop_id,
+                "to_stop_name": stop_name_lookup.get(plan.origin_stop_id),
+                "duration_min": round(w_acc.duration_min or 0.0, 2),
+                "distance_m": round(w_acc.distance_m or 0.0, 1),
+                "wait_min": None,
+                "duration_basis": "walk_estimated",
+                "walk_provenance": w_acc.provenance,
+            }
+            segments_out: list[dict[str, Any]] = [access_seg]
+            segments_db: list[dict[str, Any]] = []
+            transit_dur_sum = 0.0
+            transit_dur_complete = True
+
+            for order_offset, edge in enumerate(plan.segments, start=1):
+                is_walk = edge.edge_type == "WALK"
+                if is_walk:
+                    seg_dur = edge.walk_duration_min
+                    seg_dist_m = edge.walk_distance_m
+                    api_basis = "walk_estimated"
+                    db_basis = "walk_estimated"
+                else:
+                    seg_dur = edge.duration_min
+                    seg_dist_m = (edge.distance_km or 0.0) * 1000.0 if edge.distance_km is not None else 0.0
+                    api_basis = edge.duration_basis
+                    db_basis = "scheduled" if edge.duration_basis == "scheduled" else "headway_estimated"
+                    if seg_dur is None:
+                        transit_dur_complete = False
+                    else:
+                        transit_dur_sum += seg_dur
+                segments_out.append({
+                    "segment_order": order_offset + 1,
+                    "segment_type": edge.edge_type,
+                    "route_id": None if is_walk else edge.route_id,
+                    "mode_id": None if is_walk else edge.mode_id,
+                    "from_stop_id": edge.from_stop_id,
+                    "to_stop_id": edge.to_stop_id,
+                    "duration_min": _json_safe(seg_dur),
+                    "distance_m": round(seg_dist_m, 2),
+                    "wait_min": None,
+                    "duration_basis": api_basis,
+                })
+                segments_db.append({
+                    "segment_order": order_offset,
+                    "segment_type": edge.edge_type,
+                    "route_id": None if is_walk else edge.route_id,
+                    "from_stop_id": edge.from_stop_id,
+                    "to_stop_id": edge.to_stop_id,
+                    "duration_min": Decimal(str(round(seg_dur or 0.0, 2))).quantize(Decimal("0.01")),
+                    "distance_m": Decimal(str(round(seg_dist_m or 0.0, 2))).quantize(Decimal("0.01")),
+                    "wait_min": Decimal("0.00"),
+                    "fare_inr": None,
+                    "duration_basis": db_basis,
+                })
+
+            egress_seg = {
+                "segment_order": len(segments_out) + 1,
+                "segment_type": "WALK",
+                "walk_kind": "EGRESS",
+                "route_id": None,
+                "mode_id": None,
+                "from_stop_id": plan.destination_stop_id,
+                "from_stop_name": stop_name_lookup.get(plan.destination_stop_id),
+                "to_stop_id": dest_label,
+                "duration_min": round(w_egr.duration_min or 0.0, 2),
+                "distance_m": round(w_egr.distance_m or 0.0, 1),
+                "wait_min": None,
+                "duration_basis": "walk_estimated",
+                "walk_provenance": w_egr.provenance,
+            }
+            segments_out.append(egress_seg)
+
+            transfer_stops: list[str] = []
+            prev_route_id: str | None = None
+            for edge in plan.segments:
+                if edge.edge_type != "WALK":
+                    if prev_route_id is not None and edge.route_id != prev_route_id:
+                        transfer_stops.append(edge.from_stop_id)
+                    prev_route_id = edge.route_id
+
+            total_dur = None if plan.total_duration_min is None else round(plan.total_duration_min, 2)
+            total_wait = None if plan.waiting_duration_min is None else round(plan.waiting_duration_min, 2)
+            fare_val = plan.fare_amount_inr if plan.fare_status in ("VERIFIED", "PROVISIONAL") else None
+
+            all_alternatives.append({
+                "plan_id": plan_id,
+                "option_index": idx,
+                "boarding_stop_id": plan.origin_stop_id,
+                "boarding_stop_name": stop_name_lookup.get(plan.origin_stop_id),
+                "alighting_stop_id": plan.destination_stop_id,
+                "alighting_stop_name": stop_name_lookup.get(plan.destination_stop_id),
+                "access_walk": w_acc.to_dict(),
+                "egress_walk": w_egr.to_dict(),
+                "walk_status": "AVAILABLE",
+                "transit_duration_min": round(transit_dur_sum, 2) if transit_dur_complete else None,
+                "modes": list(plan.modes),
+                "primary_route_id": plan.route_ids[0] if plan.route_ids else None,
+                "route_ids": list(plan.route_ids),
+                "total_duration_min": total_dur,
+                "total_walk_m": round(plan.walking_distance_m, 1),
+                "total_walk_min": round(plan.walking_duration_min, 2),
+                "total_wait_min": total_wait,
+                "transfer_count": plan.transfer_count,
+                "transfer_kind": "SAME_STOP" if plan.transfer_count > 0 else "DIRECT",
+                "transfer_stops": transfer_stops,
+                "transfer_time_basis": "BOARDING_HEADWAY_WAIT_ONLY" if plan.transfer_count > 0 else None,
+                "total_fare_inr": _json_safe(fare_val),
+                "fare_status": plan.fare_status,
+                "composite_score": _json_safe(round(float(item.composite_score), 2)),
+                "heuristic_stability_indicator": _json_safe(round(float(item.stability.score), 2)),
+                "stability_label": item.stability.label,
+                "segments": segments_out,
+            })
+            cache_entries.append({
+                "origin_stop_id": plan.origin_stop_id,
+                "destination_stop_id": plan.destination_stop_id,
+                "period_type": period,
+                "total_duration_min": Decimal(str(total_dur if total_dur is not None else 0)).quantize(Decimal("0.01")),
+                "total_walk_m": Decimal(str(round(plan.walking_distance_m, 2))).quantize(Decimal("0.01")),
+                "total_wait_min": Decimal(str(total_wait if total_wait is not None else 0)).quantize(Decimal("0.01")),
+                "transfer_count": plan.transfer_count,
+                "total_fare_inr": None if plan.fare_status != "VERIFIED" or plan.fare_amount_inr is None else plan.fare_amount_inr,
+                "composite_score": Decimal(str(round(float(item.composite_score), 2))).quantize(Decimal("0.01")),
+                "heuristic_stability_indicator": Decimal(str(round(float(item.stability.score), 2))).quantize(Decimal("0.01")),
+                "stability_basis": "heuristic_estimated_headway",
+                "segments": segments_db,
+            })
+
+        if session is not None and cache_entries:
+            session.store_plan(plan_id, cache_entries)
+
+        selection = select_recommendations(all_alternatives)
+        return APIResponse(
+            status=200,
+            payload={
+                "input_mode": "LOCATION",
+                "plan_id": plan_id,
+                "period_type": period,
+                "origin_location": origin_loc.to_dict(),
+                "destination_location": dest_loc.to_dict(),
+                "walk_routing_summary": walk_summary,
+                "recommendations": list(selection.recommendations),
+                "alternatives": list(selection.recommendations),
+                "total_candidates_evaluated": len(all_alternatives),
+                "omitted_categories": list(selection.omitted_categories),
+                "limitations": (
+                    "Access and egress walking distances use genuine pedestrian routing (Valhalla OSM pedestrian matrix "
+                    "or connected local OSM footway graph) at 4.5 km/h; straight-line Haversine distance is never reported "
+                    "as walking distance. Transit routing evaluates direct (0-transfer) and bounded same-stop (1-transfer) "
+                    "journeys on canonical shared stop IDs only. Stability is a heuristic estimate, not observed reliability."
+                ),
+            },
+        )
+
     def _handle_plan_journeys(self, req: APIRequest) -> APIResponse:
         body = self._require_json_object(req)
+        if "origin_location" in body or "destination_location" in body:
+            return self._plan_stop_pair_location(req, body)
         origin_id = validate_non_empty_str(body.get("origin_stop_id"), "origin_stop_id", max_length=40)
         dest_id = validate_non_empty_str(body.get("destination_stop_id"), "destination_stop_id", max_length=40)
         if origin_id == dest_id:
@@ -1134,6 +1717,8 @@ class RoutifyAPIHandlers:
                 "route_ids": list(plan.route_ids),
                 "total_duration_min": total_dur,
                 "total_walk_m": round(plan.walking_distance_m, 2),
+                "total_walk_min": round(plan.walking_duration_min, 2),
+                "walk_status": PROVENANCE_SAME_STOP if plan.walking_distance_m == 0.0 else "AVAILABLE",
                 "total_wait_min": total_wait,
                 "transfer_count": plan.transfer_count,
                 "transfer_kind": "SAME_STOP" if plan.transfer_count > 0 else "DIRECT",
@@ -1164,11 +1749,16 @@ class RoutifyAPIHandlers:
         if session is not None and cache_entries:
             session.store_plan(plan_id, cache_entries)
 
+        selection = select_recommendations(alternatives)
         return APIResponse(
             status=200,
             payload={
+                "input_mode": "STOPS",
                 "plan_id": plan_id,
                 "period_type": period,
+                "recommendations": list(selection.recommendations),
+                "total_candidates_evaluated": len(alternatives),
+                "omitted_categories": list(selection.omitted_categories),
                 "alternatives": alternatives,
                 "limitations": (
                     "Evaluates direct (0-transfer) and bounded same-stop (1-transfer) journeys on canonical shared stop IDs only. "

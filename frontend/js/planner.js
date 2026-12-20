@@ -1,11 +1,12 @@
 /**
- * Routify Phase 11 — Multimodal journey planner, history & favourites interactions.
+ * Routify — Location-based & stop-to-stop multimodal journey planner.
  *
  * Strictly preserves:
- * - No fabricated stops, routes, fares, or pedestrian links.
+ * - No fabricated stops, routes, fares, walking paths, or pedestrian links.
  * - Unavailable fares remain explicitly "Unavailable" (never ₹0).
  * - Stability indicator stays labelled heuristic & estimated.
- * - Safe DOM construction (textContent only).
+ * - Nominatim searches fire strictly on explicit button click (no keystroke autocomplete).
+ * - Safe DOM construction (textContent / createEl only — zero innerHTML).
  */
 
 import { apiDelete, apiGet, apiPost } from "./api.js";
@@ -21,6 +22,8 @@ import {
 } from "./ui.js";
 
 const VALID_PERIODS = new Set(["PEAK", "OFF_PEAK"]);
+const AHMEDABAD_CENTER = [23.03, 72.58];
+const AHMEDABAD_ZOOM = 12;
 
 export function validatePlannerInput(input = {}) {
   const errors = {};
@@ -47,6 +50,63 @@ export function validatePlannerInput(input = {}) {
     payload: {
       origin_stop_id: origin,
       destination_stop_id: destination,
+      period_type: period,
+      uses_smart_card: Boolean(input.uses_smart_card),
+    },
+  };
+}
+
+export function validateLocationPlannerInput(input = {}) {
+  const errors = {};
+  const origin = input.origin_location;
+  const destination = input.destination_location;
+  const period = String(input.period ?? "").trim().toUpperCase();
+  const maxWalk = Number(input.max_walk_m ?? 1000);
+
+  if (!origin || !Number.isFinite(Number(origin.latitude)) || !Number.isFinite(Number(origin.longitude))) {
+    errors.origin_location = "Select an origin location by search, map click, or current location.";
+  }
+  if (!destination || !Number.isFinite(Number(destination.latitude)) || !Number.isFinite(Number(destination.longitude))) {
+    errors.destination_location = "Select a destination location by search or map click.";
+  }
+  if (
+    origin &&
+    destination &&
+    Number.isFinite(Number(origin.latitude)) &&
+    Number.isFinite(Number(destination.latitude)) &&
+    Math.abs(Number(origin.latitude) - Number(destination.latitude)) < 0.0001 &&
+    Math.abs(Number(origin.longitude) - Number(destination.longitude)) < 0.0001
+  ) {
+    errors.destination_location = "Destination location must be distinct from origin location.";
+  }
+  if (!VALID_PERIODS.has(period)) {
+    errors.period = "Select either PEAK or OFF_PEAK.";
+  }
+  if (!Number.isFinite(maxWalk) || maxWalk < 50 || maxWalk > 3000) {
+    errors.max_walk_m = "Maximum walking distance must be between 50 m and 3000 m.";
+  }
+
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+    payload: {
+      origin_location: origin
+        ? {
+            latitude: Number(origin.latitude),
+            longitude: Number(origin.longitude),
+            label: origin.label || null,
+            provenance: origin.provenance || "user_selected_coordinates",
+          }
+        : null,
+      destination_location: destination
+        ? {
+            latitude: Number(destination.latitude),
+            longitude: Number(destination.longitude),
+            label: destination.label || null,
+            provenance: destination.provenance || "user_selected_coordinates",
+          }
+        : null,
+      max_walk_m: maxWalk,
       period_type: period,
       uses_smart_card: Boolean(input.uses_smart_card),
     },
@@ -96,12 +156,12 @@ export function formatFareDisplay(amountInr, status = "UNAVAILABLE") {
   return `₹${num.toFixed(2)} (${normalizedStatus})`;
 }
 
-function populateSelectOptions(select, stops, placeholder, doc) {
-  select.replaceChildren(createEl("option", { value: "" }, placeholder, doc));
-  for (const stop of stops) {
-    const label = `${stop.stop_name} (${stop.mode_id} · ${stop.stop_id})`;
-    select.appendChild(createEl("option", { value: stop.stop_id }, label, doc));
+export function formatLocationDisplay(loc) {
+  if (!loc || !Number.isFinite(Number(loc.latitude)) || !Number.isFinite(Number(loc.longitude))) {
+    return "Not selected";
   }
+  const coords = `${Number(loc.latitude).toFixed(5)}, ${Number(loc.longitude).toFixed(5)}`;
+  return loc.label ? `${loc.label} (${coords})` : coords;
 }
 
 export function formatRouteSummary(option = {}) {
@@ -133,20 +193,62 @@ export function formatTransferNote(option = {}) {
   return "";
 }
 
+export function formatWalkCellText(option = {}) {
+  if (option.walk_status === "UNAVAILABLE") {
+    return "Unavailable";
+  }
+  if (option.walk_status === "same_stop_no_walk") {
+    return "0 m (same-stop)";
+  }
+  const distText = formatDistance(option.total_walk_m);
+  if (option.total_walk_min !== null && option.total_walk_min !== undefined && Number.isFinite(Number(option.total_walk_min))) {
+    return `${distText} (${formatDuration(option.total_walk_min)})`;
+  }
+  return distText;
+}
+
+export function formatRecommendationBadge(option = {}) {
+  const primary = option.recommendation_label ?? option.recommendation ?? option.label ?? "Option";
+  const extras = Array.isArray(option.also_qualifies_labels)
+    ? option.also_qualifies_labels.map((x) => String(x ?? "").trim()).filter(Boolean)
+    : [];
+  return extras.length > 0 ? `${primary} · also ${extras.join(", ")}` : primary;
+}
+
 export function formatSegmentDetail(seg = {}) {
-  const modeText = seg.segment_type === "WALK"
-    ? "Walk (estimated)"
-    : `${seg.mode_id ?? "TRANSIT"} ${seg.route_code ?? seg.route_id ?? ""}`.trim();
+  const isWalk = seg.segment_type === "WALK";
+  let labelPrefix = "";
+  if (isWalk && seg.walk_kind === "ACCESS") {
+    labelPrefix = "Access walk";
+  } else if (isWalk && seg.walk_kind === "EGRESS") {
+    labelPrefix = "Egress walk";
+  } else if (isWalk) {
+    labelPrefix = "Walk (estimated)";
+  } else {
+    labelPrefix = `${seg.mode_id ?? "TRANSIT"} ${seg.route_code ?? seg.route_id ?? ""}`.trim();
+  }
   const parts = [
-    `${modeText}: ${seg.from_stop_id} → ${seg.to_stop_id}`,
+    `${labelPrefix}: ${seg.from_stop_id} → ${seg.to_stop_id}`,
     formatDuration(seg.duration_min),
   ];
   if (seg.wait_min !== null && seg.wait_min !== undefined && Number(seg.wait_min) > 0) {
     parts.push(`Wait ${formatDuration(seg.wait_min)}`);
   }
   parts.push(formatDistance(seg.distance_m));
-  parts.push(`Basis: ${seg.duration_basis ?? "unspecified"}`);
+  if (seg.walk_provenance) {
+    parts.push(`Source: ${seg.walk_provenance}`);
+  } else {
+    parts.push(`Basis: ${seg.duration_basis ?? "unspecified"}`);
+  }
   return parts.join(" · ");
+}
+
+function populateSelectOptions(select, stops, placeholder, doc) {
+  select.replaceChildren(createEl("option", { value: "" }, placeholder, doc));
+  for (const stop of stops) {
+    const label = `${stop.stop_name} (${stop.mode_id} · ${stop.stop_id})`;
+    select.appendChild(createEl("option", { value: stop.stop_id }, label, doc));
+  }
 }
 
 function renderSegmentList(segments, doc) {
@@ -160,25 +262,59 @@ function renderSegmentList(segments, doc) {
   return list;
 }
 
+export function renderOmittedCategories(container, omitted, doc = globalThis.document) {
+  if (!container) return;
+  if (!Array.isArray(omitted) || omitted.length === 0) {
+    container.hidden = true;
+    container.replaceChildren();
+    return;
+  }
+  const heading = createEl("strong", {}, "Omitted recommendation categories:", doc);
+  const list = createEl("ul", {}, [], doc);
+  for (const item of omitted) {
+    list.appendChild(
+      createEl("li", {}, `${item.category ?? "Category"}: ${item.reason ?? "Insufficient verified data."}`, doc),
+    );
+  }
+  container.replaceChildren(heading, list);
+  container.hidden = false;
+}
+
 export function renderJourneyAlternatives(tbody, alternatives, doc = globalThis.document, handlers = {}) {
   tbody.replaceChildren();
   if (!Array.isArray(alternatives) || alternatives.length === 0) {
     const emptyRow = createEl("tr", {}, [
-      createEl("td", { colspan: "8", class: "empty-cell" }, "No recorded journey alternatives matched these endpoints.", doc),
+      createEl("td", { colspan: "8", class: "empty-cell" }, "No recorded journey recommendations matched these endpoints.", doc),
     ], doc);
     tbody.appendChild(emptyRow);
     return;
   }
 
-  for (const option of alternatives) {
+  const capped = alternatives.slice(0, 4);
+  for (const option of capped) {
     const recCell = createEl("td", {}, [
-      createEl("span", { class: "role-tag" }, option.recommendation ?? option.label ?? "Option", doc),
+      createEl("span", { class: "role-tag" }, formatRecommendationBadge(option), doc),
+      option.recommendation_reason
+        ? createEl("div", { class: "route-meta" }, option.recommendation_reason, doc)
+        : null,
     ], doc);
+
     const routeSummary = formatRouteSummary(option);
     const transferNote = formatTransferNote(option);
+    const stopsNote =
+      option.boarding_stop_id && option.alighting_stop_id
+        ? `Board: ${option.boarding_stop_name ?? option.boarding_stop_id} (${option.boarding_stop_id}) → Alight: ${option.alighting_stop_name ?? option.alighting_stop_id} (${option.alighting_stop_id})`
+        : "";
+    const transitSplitNote =
+      option.transit_duration_min !== null && option.transit_duration_min !== undefined
+        ? `Transit only: ${formatDuration(option.transit_duration_min)}`
+        : "";
+
     const routeCell = createEl("td", {}, [
       createEl("strong", {}, routeSummary, doc),
+      stopsNote ? createEl("div", { class: "route-meta" }, stopsNote, doc) : null,
       transferNote ? createEl("div", { class: "route-meta" }, transferNote, doc) : null,
+      transitSplitNote ? createEl("div", { class: "route-meta" }, transitSplitNote, doc) : null,
       createEl("div", { class: "inline-actions" }, [
         createEl("button", { type: "button", class: "button button-secondary button-small", "data-action": "toggle-segments" }, "Segments", doc),
         handlers.onSaveHistory
@@ -206,7 +342,7 @@ export function renderJourneyAlternatives(tbody, alternatives, doc = globalThis.
       recCell,
       routeCell,
       createEl("td", {}, formatDuration(option.total_duration_min), doc),
-      createEl("td", {}, formatDistance(option.total_walk_m), doc),
+      createEl("td", {}, formatWalkCellText(option), doc),
       createEl("td", {}, formatDuration(option.total_wait_min), doc),
       createEl("td", {}, option.transfer_count ?? "Unavailable", doc),
       createEl("td", {}, formatFareDisplay(option.total_fare_inr, option.fare_status), doc),
@@ -241,11 +377,279 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
   const statusRegion = ensureStatusRegion(form, "planner-status", doc);
   const originSelect = form.querySelector("#origin");
   const destSelect = form.querySelector("#destination");
+  const locationFieldset = form.querySelector("#location-fieldset");
+  const stopFieldset = form.querySelector("#stop-fieldset");
+  const maxWalkField = form.querySelector("#max-walk-field");
+  const modeLocationBtn = form.querySelector("#mode-location-btn");
+  const modeStopsBtn = form.querySelector("#mode-stops-btn");
+  const swapBtn = form.querySelector("#swap-endpoints-btn");
+  const walkSummaryNote = doc.querySelector("#walk-summary-note");
+  const omittedBox = doc.querySelector("#omitted-categories-box");
+
+  const originSearchInput = form.querySelector("#origin-location-search");
+  const originSearchBtn = form.querySelector("#origin-search-btn");
+  const originResultsList = form.querySelector("#origin-search-results");
+  const originDisplay = form.querySelector("#origin-selected-display");
+  const originPickBtn = form.querySelector("#origin-pick-map-btn");
+  const originGeoBtn = form.querySelector("#origin-geolocate-btn");
+  const originClearBtn = form.querySelector("#origin-clear-btn");
+
+  const destSearchInput = form.querySelector("#destination-location-search");
+  const destSearchBtn = form.querySelector("#destination-search-btn");
+  const destResultsList = form.querySelector("#destination-search-results");
+  const destDisplay = form.querySelector("#destination-selected-display");
+  const destPickBtn = form.querySelector("#destination-pick-map-btn");
+  const destClearBtn = form.querySelector("#destination-clear-btn");
+
+  const mapEl = form.querySelector("#planner-map");
+
   enableInteractiveSubmit(form, "Compare journeys");
 
+  let inputMode = locationFieldset ? "LOCATION" : "STOPS";
   let loadedStops = [];
+  let originLocation = null;
+  let destinationLocation = null;
+  let activeMapTarget = "origin";
+  let mapInstance = null;
+  let originMarker = null;
+  let destMarker = null;
 
-  // Add progressive autocomplete filter inputs above each stop select.
+  const updateMapButtons = () => {
+    if (originPickBtn) {
+      originPickBtn.setAttribute("aria-pressed", String(activeMapTarget === "origin"));
+      originPickBtn.classList.toggle("button-secondary", activeMapTarget !== "origin");
+    }
+    if (destPickBtn) {
+      destPickBtn.setAttribute("aria-pressed", String(activeMapTarget === "destination"));
+      destPickBtn.classList.toggle("button-secondary", activeMapTarget !== "destination");
+    }
+  };
+
+  const syncLocationUI = () => {
+    if (originDisplay) {
+      originDisplay.textContent = originLocation
+        ? `Origin: ${formatLocationDisplay(originLocation)}`
+        : "No origin location selected.";
+    }
+    if (destDisplay) {
+      destDisplay.textContent = destinationLocation
+        ? `Destination: ${formatLocationDisplay(destinationLocation)}`
+        : "No destination location selected.";
+    }
+    if (mapInstance && globalThis.L) {
+      if (originLocation) {
+        if (!originMarker) {
+          originMarker = globalThis.L.marker([originLocation.latitude, originLocation.longitude], { draggable: true })
+            .addTo(mapInstance)
+            .bindPopup("Origin");
+          originMarker.on("dragend", (ev) => {
+            const pos = ev.target.getLatLng();
+            originLocation = { latitude: pos.lat, longitude: pos.lng, label: "Map-selected origin", provenance: "map_selected" };
+            syncLocationUI();
+          });
+        } else {
+          originMarker.setLatLng([originLocation.latitude, originLocation.longitude]);
+        }
+      } else if (originMarker) {
+        originMarker.remove();
+        originMarker = null;
+      }
+
+      if (destinationLocation) {
+        if (!destMarker) {
+          destMarker = globalThis.L.marker([destinationLocation.latitude, destinationLocation.longitude], { draggable: true })
+            .addTo(mapInstance)
+            .bindPopup("Destination");
+          destMarker.on("dragend", (ev) => {
+            const pos = ev.target.getLatLng();
+            destinationLocation = { latitude: pos.lat, longitude: pos.lng, label: "Map-selected destination", provenance: "map_selected" };
+            syncLocationUI();
+          });
+        } else {
+          destMarker.setLatLng([destinationLocation.latitude, destinationLocation.longitude]);
+        }
+      } else if (destMarker) {
+        destMarker.remove();
+        destMarker = null;
+      }
+    }
+  };
+
+  const setInputMode = (nextMode) => {
+    inputMode = nextMode;
+    const isLoc = inputMode === "LOCATION";
+    if (locationFieldset) locationFieldset.hidden = !isLoc;
+    if (stopFieldset) stopFieldset.hidden = isLoc;
+    if (maxWalkField) maxWalkField.hidden = !isLoc;
+    if (modeLocationBtn) {
+      modeLocationBtn.setAttribute("aria-pressed", String(isLoc));
+      modeLocationBtn.classList.toggle("button-secondary", !isLoc);
+    }
+    if (modeStopsBtn) {
+      modeStopsBtn.setAttribute("aria-pressed", String(!isLoc));
+      modeStopsBtn.classList.toggle("button-secondary", isLoc);
+    }
+    if (isLoc && mapInstance) {
+      globalThis.setTimeout?.(() => mapInstance.invalidateSize(), 50);
+    }
+  };
+
+  modeLocationBtn?.addEventListener("click", () => setInputMode("LOCATION"));
+  modeStopsBtn?.addEventListener("click", () => setInputMode("STOPS"));
+  originPickBtn?.addEventListener("click", () => {
+    activeMapTarget = "origin";
+    updateMapButtons();
+  });
+  destPickBtn?.addEventListener("click", () => {
+    activeMapTarget = "destination";
+    updateMapButtons();
+  });
+  originClearBtn?.addEventListener("click", () => {
+    originLocation = null;
+    if (originResultsList) originResultsList.replaceChildren();
+    syncLocationUI();
+  });
+  destClearBtn?.addEventListener("click", () => {
+    destinationLocation = null;
+    if (destResultsList) destResultsList.replaceChildren();
+    syncLocationUI();
+  });
+  swapBtn?.addEventListener("click", () => {
+    if (inputMode === "LOCATION") {
+      const tmp = originLocation;
+      originLocation = destinationLocation;
+      destinationLocation = tmp;
+      syncLocationUI();
+    } else if (originSelect && destSelect) {
+      const tmpVal = originSelect.value;
+      originSelect.value = destSelect.value;
+      destSelect.value = tmpVal;
+    }
+  });
+
+  // Explicit user-initiated geocoding search (NO keystroke autocomplete).
+  const runLocationSearch = async (target, inputEl, listEl) => {
+    const query = String(inputEl?.value ?? "").trim();
+    if (query.length < 2) {
+      showStatusBanner(statusRegion, {
+        kind: "warning",
+        title: "Enter at least 2 characters",
+        message: "Type an Ahmedabad place or address and click Search.",
+      }, doc);
+      return;
+    }
+    if (listEl) listEl.replaceChildren();
+    try {
+      const response = await api.get(`/api/locations/search?q=${encodeURIComponent(query)}&limit=5`);
+      const items = Array.isArray(response?.locations) ? response.locations : [];
+      if (items.length === 0) {
+        showStatusBanner(statusRegion, {
+          kind: "info",
+          title: "No matching places found",
+          message: "Try a broader Ahmedabad place name or click directly on the map.",
+        }, doc);
+        return;
+      }
+      for (const place of items) {
+        const pickBtn = createEl("button", { type: "button", class: "button button-secondary button-small" }, "Select", doc);
+        const li = createEl("li", {}, [
+          createEl("span", {}, `${place.display_name} (${Number(place.latitude).toFixed(4)}, ${Number(place.longitude).toFixed(4)})`, doc),
+          pickBtn,
+        ], doc);
+        pickBtn.addEventListener("click", () => {
+          const selected = {
+            latitude: place.latitude,
+            longitude: place.longitude,
+            label: place.display_name,
+            provenance: place.provenance || "osm_nominatim_geocoded",
+          };
+          if (target === "origin") {
+            originLocation = selected;
+            activeMapTarget = "destination";
+          } else {
+            destinationLocation = selected;
+          }
+          if (listEl) listEl.replaceChildren();
+          updateMapButtons();
+          syncLocationUI();
+          mapInstance?.setView([selected.latitude, selected.longitude], 14);
+        });
+        listEl?.appendChild(li);
+      }
+    } catch (err) {
+      showStatusBanner(statusRegion, formatBackendError(err), doc);
+    }
+  };
+
+  originSearchBtn?.addEventListener("click", () => runLocationSearch("origin", originSearchInput, originResultsList));
+  destSearchBtn?.addEventListener("click", () => runLocationSearch("destination", destSearchInput, destResultsList));
+
+  originGeoBtn?.addEventListener("click", () => {
+    const geo = globalThis.navigator?.geolocation;
+    if (!geo || typeof geo.getCurrentPosition !== "function") {
+      showStatusBanner(statusRegion, {
+        kind: "warning",
+        title: "Geolocation unavailable",
+        message: "This browser does not provide location access. Search for a place or click on the map.",
+      }, doc);
+      return;
+    }
+    geo.getCurrentPosition(
+      (position) => {
+        originLocation = {
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          label: "Current device location",
+          provenance: "browser_geolocation",
+        };
+        activeMapTarget = "destination";
+        updateMapButtons();
+        syncLocationUI();
+        mapInstance?.setView([originLocation.latitude, originLocation.longitude], 14);
+        showStatusBanner(statusRegion, {
+          kind: "info",
+          title: "Current location set",
+          message: "Coordinates stay in your browser until you click Compare journeys.",
+        }, doc);
+      },
+      (geoErr) => {
+        const msg = geoErr?.code === 1
+          ? "Location permission was denied. Search for a place or pick on the map instead."
+          : "Unable to determine your current location right now.";
+        showStatusBanner(statusRegion, { kind: "warning", title: "Location not used", message: msg }, doc);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+    );
+  });
+
+  // Initialize Leaflet 1.9.4 map if loaded from CDN.
+  if (mapEl && globalThis.L && typeof globalThis.L.map === "function") {
+    try {
+      mapInstance = globalThis.L.map(mapEl).setView(AHMEDABAD_CENTER, AHMEDABAD_ZOOM);
+      globalThis.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "© OpenStreetMap contributors, ODbL v1.0",
+      }).addTo(mapInstance);
+      mapInstance.on("click", (ev) => {
+        const lat = ev.latlng.lat;
+        const lng = ev.latlng.lng;
+        if (activeMapTarget === "origin") {
+          originLocation = { latitude: lat, longitude: lng, label: "Map-selected origin", provenance: "map_selected" };
+          activeMapTarget = "destination";
+        } else {
+          destinationLocation = { latitude: lat, longitude: lng, label: "Map-selected destination", provenance: "map_selected" };
+        }
+        updateMapButtons();
+        syncLocationUI();
+      });
+    } catch {
+      mapEl.appendChild(createEl("p", { class: "form-note" }, "Interactive map could not be initialized. Use location search or stop-to-stop mode.", doc));
+    }
+  } else if (mapEl) {
+    mapEl.appendChild(createEl("p", { class: "form-note" }, "Interactive map library unavailable (offline or blocked). Use location search or switch to Stop-to-stop mode.", doc));
+  }
+
+  // Progressive autocomplete filter inputs above stop selects (Stop-to-stop mode).
   const attachAutocomplete = (select, filterId, labelText) => {
     if (!select || form.querySelector(`#${filterId}`)) return null;
     const field = select.closest(".field");
@@ -279,7 +683,7 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
   attachAutocomplete(originSelect, "origin-filter", "Filter origin stops");
   attachAutocomplete(destSelect, "destination-filter", "Filter destination stops");
 
-  // Load stop catalog only if Phase 12 API responds.
+  // Load stop catalog for stop-to-stop mode.
   (async () => {
     try {
       const response = await api.get("/api/stops");
@@ -290,8 +694,8 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
         populateSelectOptions(destSelect, stops, "Choose a destination stop", doc);
         showStatusBanner(statusRegion, {
           kind: "info",
-          title: "Stops loaded",
-          message: `Loaded ${stops.length} recorded stop(s). Select two distinct stops to compare routes.`,
+          title: "Ready to plan",
+          message: `Search/pick locations on the map, or switch to Stop-to-stop (${stops.length} recorded stops loaded).`,
         }, doc);
       } else {
         showStatusBanner(statusRegion, {
@@ -331,8 +735,8 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
     if (!label) return;
     try {
       await api.post("/api/favourites", {
-        origin_stop_id: originSelect?.value,
-        destination_stop_id: destSelect?.value,
+        origin_stop_id: option.boarding_stop_id ?? originSelect?.value,
+        destination_stop_id: option.alighting_stop_id ?? destSelect?.value,
         route_id: option.primary_route_id ?? null,
         label_name: label,
       });
@@ -349,34 +753,80 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     clearFormErrors(form);
-    const result = validatePlannerInput({
-      origin: originSelect?.value,
-      destination: destSelect?.value,
-      period: form.querySelector("#period")?.value,
-      uses_smart_card: form.querySelector("#smart-card")?.checked,
-    });
+    if (walkSummaryNote) {
+      walkSummaryNote.hidden = true;
+      walkSummaryNote.textContent = "";
+    }
 
-    if (!result.valid) {
-      applyFieldErrors(form, result.errors, doc);
-      showStatusBanner(statusRegion, {
-        kind: "error",
-        title: "Check your journey selection",
-        message: "Choose two distinct stops and a valid service period.",
-      }, doc);
-      return;
+    const period = form.querySelector("#period")?.value;
+    const usesSmartCard = form.querySelector("#smart-card")?.checked;
+    let payload;
+
+    if (inputMode === "LOCATION") {
+      const locResult = validateLocationPlannerInput({
+        origin_location: originLocation,
+        destination_location: destinationLocation,
+        max_walk_m: form.querySelector("#max-walk-m")?.value,
+        period,
+        uses_smart_card: usesSmartCard,
+      });
+      if (!locResult.valid) {
+        const firstErr = Object.values(locResult.errors)[0];
+        showStatusBanner(statusRegion, {
+          kind: "error",
+          title: "Select origin and destination locations",
+          message: String(firstErr),
+        }, doc);
+        return;
+      }
+      payload = locResult.payload;
+    } else {
+      const stopResult = validatePlannerInput({
+        origin: originSelect?.value,
+        destination: destSelect?.value,
+        period,
+        uses_smart_card: usesSmartCard,
+      });
+      if (!stopResult.valid) {
+        applyFieldErrors(form, stopResult.errors, doc);
+        showStatusBanner(statusRegion, {
+          kind: "error",
+          title: "Check your journey selection",
+          message: "Choose two distinct stops and a valid service period.",
+        }, doc);
+        return;
+      }
+      payload = stopResult.payload;
     }
 
     try {
-      const response = await api.post("/api/journeys/plan", result.payload);
-      const alternatives = Array.isArray(response) ? response : response?.alternatives ?? [];
-      renderJourneyAlternatives(tbody, alternatives, doc, {
+      const response = await api.post("/api/journeys/plan", payload);
+      const recs = Array.isArray(response?.recommendations)
+        ? response.recommendations
+        : (Array.isArray(response?.alternatives) ? response.alternatives.slice(0, 4) : []);
+      renderJourneyAlternatives(tbody, recs, doc, {
         onSaveHistory: saveHistory,
         onSaveFavourite: saveFavourite,
       });
+      renderOmittedCategories(omittedBox, response?.omitted_categories, doc);
+
+      const ws = response?.walk_routing_summary;
+      if (ws && walkSummaryNote) {
+        walkSummaryNote.textContent =
+          `Pedestrian check (limit ${ws.max_walk_m} m): origin accessible stops ${ws.origin_accessible_stops}/${ws.origin_candidates_checked} ` +
+          `(${ws.origin_unavailable_paths} unavailable, ${ws.origin_exceeded_max_walk} beyond limit); ` +
+          `destination accessible stops ${ws.destination_accessible_stops}/${ws.destination_candidates_checked} ` +
+          `(${ws.destination_unavailable_paths} unavailable, ${ws.destination_exceeded_max_walk} beyond limit).`;
+        walkSummaryNote.hidden = false;
+      }
+
+      const evaluated = response?.total_candidates_evaluated ?? recs.length;
       showStatusBanner(statusRegion, {
-        kind: "success",
-        title: "Journey options updated",
-        message: `${alternatives.length} recorded option(s) returned.`,
+        kind: recs.length > 0 ? "success" : "warning",
+        title: recs.length > 0 ? "Recommendations updated" : "No valid journeys found",
+        message: recs.length > 0
+          ? `Showing ${recs.length} distinct recommendation(s) from ${evaluated} evaluated candidate(s).`
+          : (response?.limitations ?? "No valid journey matched these endpoints within the configured walking limit."),
       }, doc);
     } catch (err) {
       showStatusBanner(statusRegion, formatBackendError(err), doc);

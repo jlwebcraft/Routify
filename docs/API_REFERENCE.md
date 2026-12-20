@@ -35,7 +35,8 @@ Default URL: `http://127.0.0.1:8000/`. Static frontend files are served from `fr
 | Directory | `GET /api/stops` | Public | Filters: `mode`, `q`, `data_origin` |
 | Directory | `GET /api/stops/nearby` | Public | Params: `stop_id`, `radius_m` (`<= 5000`), optional `mode_id`; coordinate candidates only (`is_verified_pedestrian_connection: false`) |
 | Directory | `GET /api/routes` | Public | Filters: `mode`, `q`, `operational_section`, `data_origin`, optional `route_id` (includes stop sequence) |
-| Planner | `POST /api/journeys/plan` | Public / Session | Reuses Phase 6 `TransitGraph`, `JourneyPlanner`, and `JourneyScorer` (no inferred pedestrian links; preserves `VERIFIED`/`PROVISIONAL`/`UNAVAILABLE` and heuristic stability label) |
+| Locations | `GET /api/locations/search` | Public | Explicit user-triggered OSM Nominatim geocoding proxy (`q` 2–120 chars, `limit` 1–6, bounded to Ahmedabad–Gandhinagar, rate-limited ≥ 1.05 s, cached, `© OpenStreetMap contributors, ODbL v1.0`). Returns `503 GEOCODING_UNAVAILABLE` if unreachable. |
+| Planner | `POST /api/journeys/plan` | Public / Session | Supports both **location mode** (`origin_location`, `destination_location`, `max_walk_m`) with genuine pedestrian access/egress (`osm_valhalla_pedestrian` / `osm_local_footway_network` / `UNAVAILABLE`) and backward-compatible **stop mode** (`origin_stop_id`, `destination_stop_id`). Returns curated `recommendations` (max 4: `BEST_OVERALL`, `FASTEST`, `CHEAPEST`, `FEWEST_TRANSFERS`), `omitted_categories`, and `total_candidates_evaluated` while reusing Phase 6 `JourneyPlanner` and `JourneyScorer`. |
 | History | `GET /api/history` | Session | Lists RLS-scoped persisted journeys |
 | History | `POST /api/history` | Session + CSRF | Persists `{ plan_id, option_index }` from server-cached plan or owned `{ journey_id }` |
 | Favourites | `GET /api/favourites` | Session | Lists RLS-scoped saved routes |

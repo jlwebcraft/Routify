@@ -81,7 +81,8 @@ def create_server(
         def _write_security_headers(self, *, is_api: bool) -> None:
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
-            self.send_header("Referrer-Policy", "same-origin")
+            # OSM tile servers require a valid Referer origin; keep strict same-origin for API JSON.
+            self.send_header("Referrer-Policy", "same-origin" if is_api else "strict-origin-when-cross-origin")
             if is_api:
                 self.send_header("Cache-Control", "no-store")
 
