@@ -357,13 +357,13 @@ All `P09-T01` through `P09-T07` verified.
 - **Prerequisites:** Phase 0 architecture complete.
 
 ### Tasks
-- [ ] `P10-T01`: Create shared Bootstrap 5 layout shell (`frontend/index.html`, `frontend/css/styles.css`) with navigation, role-aware header (`commuter`/`admin`), and responsive grid.
-- [ ] `P10-T02`: Implement authentication & profile pages (`frontend/login.html`, `frontend/register.html`, `frontend/profile.html`) with `full_name`, `email`, `password`, and custom journey preference weights only (zero `commuter_type` fields).
-- [ ] `P10-T03`: Implement Multimodal Journey Planner view (`frontend/planner.html`) with origin selection, destination selection, time-period toggle (`PEAK`/`OFF_PEAK`), smart-card checkbox, and route comparison cards/table (duration, walk distance, wait time, transfers, fare, `Heuristic Journey Stability Indicator (Estimated)`, recommendation badge).
-- [ ] `P10-T04`: Implement Transport Stop Directory & Route Information views (`frontend/directory.html`, `frontend/routes.html`) filtering AMTS, BRTS, and Ahmedabad Metro stops/corridors/sections and displaying nearby transport connections.
-- [ ] `P10-T05`: Implement Commuter Journey History & Favourite Routes views (`frontend/history.html`, `frontend/favourites.html`).
-- [ ] `P10-T06`: Implement Administrator Transport-Data Management view (`frontend/admin.html`) for creating/updating stops, routes, timetables, and fare rules (role-restricted).
-- [ ] `P10-T07`: Audit all HTML/CSS templates to confirm semantic HTML5, responsive Bootstrap 5 layout, and complete absence of React/Next.js, `commuter_type`, or excluded features.
+- [x] `P10-T01`: Create shared Bootstrap 5 layout shell (`frontend/index.html`, `frontend/css/styles.css`) with navigation, role-aware header (`commuter`/`admin`), and responsive grid.
+- [x] `P10-T02`: Implement authentication & profile pages (`frontend/login.html`, `frontend/register.html`, `frontend/profile.html`) with `full_name`, `email`, `password`, and custom journey preference weights only (zero `commuter_type` fields).
+- [x] `P10-T03`: Implement Multimodal Journey Planner view (`frontend/planner.html`) with origin selection, destination selection, time-period toggle (`PEAK`/`OFF_PEAK`), smart-card checkbox, and route comparison cards/table (duration, walk distance, wait time, transfers, fare, `Heuristic Journey Stability Indicator (Estimated)`, recommendation badge).
+- [x] `P10-T04`: Implement Transport Stop Directory & Route Information views (`frontend/directory.html`, `frontend/routes.html`) filtering AMTS, BRTS, and Ahmedabad Metro stops/corridors/sections and displaying nearby transport connections.
+- [x] `P10-T05`: Implement Commuter Journey History & Favourite Routes views (`frontend/history.html`, `frontend/favourites.html`).
+- [x] `P10-T06`: Implement Administrator Transport-Data Management view (`frontend/admin.html`) for creating/updating stops, routes, timetables, and fare rules (role-restricted).
+- [x] `P10-T07`: Audit all HTML/CSS templates to confirm semantic HTML5, responsive Bootstrap 5 layout, and complete absence of React/Next.js, `commuter_type`, or excluded features.
 
 ### Expected Files & Deliverables
 - `frontend/*.html`, `frontend/css/styles.css`

@@ -39,6 +39,14 @@
 - Matplotlib smoke tests: verify chart functions return valid `Figure` objects with explicit series/provenance labels (never blending synthetic and scheduled series unlabeled) and save non-empty PNG output.
 
 ### Layer 5: HTTP Prototype Security, Frontend & Streamlit Tests (Phases 9–13)
+
+- **Phase 10 Static Template Tests (`tests/test_frontend_templates.py`):**
+  - Confirm all ten approved HTML pages and the shared stylesheet exist.
+  - Parse each page for balanced structural tags, one primary heading, semantic landmarks, responsive viewport metadata, existing local links, unique IDs, and labels connected to controls.
+  - Verify registration/profile/planner/admin fields against the approved account and transport contracts, including provenance and GTFS extended service-day text inputs.
+  - Verify the shared CSS includes tablet/mobile breakpoints, keyboard focus styling and reduced-motion handling.
+  - Audit for prohibited frameworks, excluded features and demographic account categories.
+  - Visually inspect representative pages at desktop and mobile widths when a browser runtime is available; unavailable browser access must be reported and must not be claimed as a visual pass.
 - **HTTP Prototype Security Tests (`tests/test_api_integration.py`):**
   - Default bind address verified as `127.0.0.1` (localhost-only).
   - Oversized payloads exceeding configured `Content-Length` limit rejected with `413 Payload Too Large`.

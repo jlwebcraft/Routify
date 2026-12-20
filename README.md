@@ -75,7 +75,13 @@ Fare totals use the Phase 6 fare calculator and Phase 7 Decimal expenditure API.
 
 The chart gallery embeds the Phase 8 journey-breakdown, cost-duration, monthly expenditure, and heuristic-stability figures. Measured, scheduled, headway-estimated, and synthetic series stay separate. Stored PEAK/OFF_PEAK aggregate rows are not converted into invented timestamp observations. The Heuristic Journey Stability Indicator is a configurable design heuristic, not an empirical reliability score or live-delay prediction. Scenario outputs are deterministic what-if results and do not mutate source records. Preference scenarios include the approved profiles and custom duration, cost, walking, transfer, and stability weights, normalized by the existing Phase 6 scorer.
 
-## 7. Project Setup & Documentation Index
+## 7. Phase 10 Static Frontend
+
+The responsive HTML5/CSS3/Bootstrap 5 commuter and administrator page set is in `frontend/`. It includes sign-in, commuter registration, profile/preferences, journey planning, stop directory, route information, history, favourites and transport administration views. The forms preserve provenance inputs and extended GTFS service-day times; they contain no sample transport records. Their submit controls remain disabled until the Phase 12 localhost API provides authentication, validation, database operations and server-side authorization. Role labels in the UI are descriptive only.
+
+Preview the static pages with `python -m http.server 8766 --bind 127.0.0.1 --directory frontend` and open `http://127.0.0.1:8766/`. Bootstrap CSS is loaded from jsDelivr; local responsive styles provide layout and styling overrides. See [docs/FRONTEND_GUIDE.md](docs/FRONTEND_GUIDE.md) for page inventory, data-integrity boundaries and test command.
+
+## 8. Project Setup & Documentation Index
 
 This repository currently contains **Phase 0 planning, architecture, audited data-source research, and verification documentation**:
 

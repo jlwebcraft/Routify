@@ -88,8 +88,8 @@ class TestPhase2Pipeline(unittest.TestCase):
                 load_script_transformation_version(no_ver)
 
     def test_scope_and_prohibited_artifacts_absent(self):
-        # Phase 9 authorizes dashboard/; Phase 10 frontend/ remains out of scope here.
-        self.assertFalse((ROOT / "frontend").exists(), "Forbidden early dir exists: frontend")
+        # Phase 10 authorizes the frontend; retain the Phase 2 data-scope checks below.
+        self.assertTrue((ROOT / "frontend" / "index.html").is_file(), "Phase 10 frontend is missing")
         self.assertEqual(list((ROOT / "data" / "synthetic").iterdir()), [ROOT / "data" / "synthetic" / ".gitkeep"])
         self.assertFalse((ROOT / "data" / "raw" / "manual" / "amts_fares_manual.csv").exists())
 
