@@ -36,10 +36,11 @@ Before implementation, the repository was audited:
 
 - **User location provenance:** `user_selected_coordinates`, `map_selected`, `browser_geolocation`, `osm_nominatim_geocoded` (kept strictly distinct from canonical `TransportStop` IDs).
 - **Pedestrian walk provenance:**
-  - `osm_valhalla_pedestrian` — network distance from Valhalla OSM pedestrian matrix; duration at `4.5 km/h`.
+  - `osm_valhalla_pedestrian` — network distance from Valhalla OSM pedestrian matrix; duration computed strictly as `(distance_km / 4.5) * 60` (`duration_method: "routify_distance_over_speed_4_5_kmph"`). Raw provider duration is kept strictly as informational metadata (`provider_time_min_info_only`) and never enters journey totals. Example: `3.967 km` → `52.89 min` at `4.5 km/h` (Valhalla raw `2886.5 s` / `48.11 min` is not used).
   - `osm_local_footway_network` — network distance from bundled local OSM footway Dijkstra; duration at `4.5 km/h`.
   - `pedestrian_path_unavailable` — no connected path established (`distance_m=None`, `duration_min=None`).
   - `same_stop_no_walk` — canonical stop-to-stop boarding/transfer where no street walk occurs (`0 m`).
+- **Walk split & double-counting guard:** Location-mode responses expose separate `access_walk`, `transfer_walk_m`/`transfer_walk_min` (`0.0` for same-stop transfers), and `egress_walk` alongside `total_walk_min` and `walking_duration_formula`. Unrounded `access_min + egress_min` is added to `total_duration_min` exactly once.
 - **Fare statuses:** `VERIFIED`, `PROVISIONAL`, `UNAVAILABLE` preserved unchanged.
 
 ---

@@ -263,6 +263,21 @@ assert.equal(validateLocationPlannerInput({
   max_walk_m: 1000,
   period: "PEAK",
 }).valid, true);
+assert.equal(validateLocationPlannerInput({
+  origin_location: { latitude: "", longitude: 72.5637 },
+  destination_location: { latitude: 23.0381, longitude: 72.5467 },
+  period: "PEAK",
+}).valid, false);
+assert.equal(validateLocationPlannerInput({
+  origin_location: { latitude: true, longitude: 72.5637 },
+  destination_location: { latitude: 23.0381, longitude: 72.5467 },
+  period: "PEAK",
+}).valid, false);
+assert.equal(validateLocationPlannerInput({
+  origin_location: { latitude: 95, longitude: 72.5637 },
+  destination_location: { latitude: 23.0381, longitude: 72.5467 },
+  period: "PEAK",
+}).valid, false);
 assert.equal(formatLocationDisplay({ latitude: 23.0124, longitude: 72.5637, label: "Paldi" }), "Paldi (23.01240, 72.56370)");
 assert.equal(formatWalkCellText({ walk_status: "UNAVAILABLE" }), "Unavailable");
 assert.equal(formatWalkCellText({ walk_status: "same_stop_no_walk" }), "0 m (same-stop)");

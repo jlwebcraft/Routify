@@ -78,10 +78,11 @@ class PedestrianWalkResult:
             "distance_m": None if self.distance_m is None else round(self.distance_m, 1),
             "duration_min": None if self.duration_min is None else round(self.duration_min, 2),
             "walking_speed_kmh": self.walking_speed_kmh,
+            "duration_method": "routify_distance_over_speed_4_5_kmph" if self.is_available else "unavailable",
             "provenance": self.provenance,
             "reason": self.reason,
             "snap_overhead_m": None if self.snap_overhead_m is None else round(self.snap_overhead_m, 1),
-            "provider_time_min": None if self.provider_time_min is None else round(self.provider_time_min, 2),
+            "provider_time_min_info_only": None if self.provider_time_min is None else round(self.provider_time_min, 2),
         }
 
 

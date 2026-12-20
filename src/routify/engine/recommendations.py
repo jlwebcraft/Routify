@@ -185,8 +185,9 @@ def select_recommendations(
         )
     else:
         min_dur = min(_complete_duration(candidates[i]) for i in timed_indices if _complete_duration(candidates[i]) is not None)
-        # Prefer an unselected journey only if it strictly matches the minimum duration (within 0.05 min).
-        tied_fast = [i for i in timed_indices if abs((_complete_duration(candidates[i]) or 0.0) - min_dur) <= 0.05]
+        min_dur_2dp = round(min_dur, 2)
+        # Prefer an unselected journey ONLY on an exact tie at 2-decimal display precision (never a slower route).
+        tied_fast = [i for i in timed_indices if round(_complete_duration(candidates[i]) or 0.0, 2) == min_dur_2dp]
         tied_fast.sort(key=lambda i: (i in chosen_primary, -_score(candidates[i]), i))
         fast_idx = tied_fast[0]
         fast_dur = _complete_duration(candidates[fast_idx]) or 0.0

@@ -56,26 +56,30 @@ export function validatePlannerInput(input = {}) {
   };
 }
 
+function isFiniteCoord(value, min, max) {
+  return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
+}
+
 export function validateLocationPlannerInput(input = {}) {
   const errors = {};
   const origin = input.origin_location;
   const destination = input.destination_location;
   const period = String(input.period ?? "").trim().toUpperCase();
-  const maxWalk = Number(input.max_walk_m ?? 1000);
+  const maxWalk = typeof input.max_walk_m === "boolean" || input.max_walk_m === "" || input.max_walk_m === null
+    ? NaN
+    : Number(input.max_walk_m ?? 1000);
 
-  if (!origin || !Number.isFinite(Number(origin.latitude)) || !Number.isFinite(Number(origin.longitude))) {
+  if (!origin || !isFiniteCoord(origin.latitude, -90, 90) || !isFiniteCoord(origin.longitude, -180, 180)) {
     errors.origin_location = "Select an origin location by search, map click, or current location.";
   }
-  if (!destination || !Number.isFinite(Number(destination.latitude)) || !Number.isFinite(Number(destination.longitude))) {
+  if (!destination || !isFiniteCoord(destination.latitude, -90, 90) || !isFiniteCoord(destination.longitude, -180, 180)) {
     errors.destination_location = "Select a destination location by search or map click.";
   }
   if (
-    origin &&
-    destination &&
-    Number.isFinite(Number(origin.latitude)) &&
-    Number.isFinite(Number(destination.latitude)) &&
-    Math.abs(Number(origin.latitude) - Number(destination.latitude)) < 0.0001 &&
-    Math.abs(Number(origin.longitude) - Number(destination.longitude)) < 0.0001
+    !errors.origin_location &&
+    !errors.destination_location &&
+    Math.abs(origin.latitude - destination.latitude) < 0.0001 &&
+    Math.abs(origin.longitude - destination.longitude) < 0.0001
   ) {
     errors.destination_location = "Destination location must be distinct from origin location.";
   }
@@ -90,18 +94,18 @@ export function validateLocationPlannerInput(input = {}) {
     valid: Object.keys(errors).length === 0,
     errors,
     payload: {
-      origin_location: origin
+      origin_location: origin && !errors.origin_location
         ? {
-            latitude: Number(origin.latitude),
-            longitude: Number(origin.longitude),
+            latitude: origin.latitude,
+            longitude: origin.longitude,
             label: origin.label || null,
             provenance: origin.provenance || "user_selected_coordinates",
           }
         : null,
-      destination_location: destination
+      destination_location: destination && !errors.destination_location
         ? {
-            latitude: Number(destination.latitude),
-            longitude: Number(destination.longitude),
+            latitude: destination.latitude,
+            longitude: destination.longitude,
             label: destination.label || null,
             provenance: destination.provenance || "user_selected_coordinates",
           }
@@ -309,11 +313,16 @@ export function renderJourneyAlternatives(tbody, alternatives, doc = globalThis.
       option.transit_duration_min !== null && option.transit_duration_min !== undefined
         ? `Transit only: ${formatDuration(option.transit_duration_min)}`
         : "";
+    const walkBreakdownNote =
+      option.access_walk && option.egress_walk
+        ? `Walk split: access ${formatDistance(option.access_walk.distance_m)} (${formatDuration(option.access_walk.duration_min)}) · transfer ${formatDistance(option.transfer_walk_m ?? 0)} · egress ${formatDistance(option.egress_walk.distance_m)} (${formatDuration(option.egress_walk.duration_min)})`
+        : "";
 
     const routeCell = createEl("td", {}, [
       createEl("strong", {}, routeSummary, doc),
       stopsNote ? createEl("div", { class: "route-meta" }, stopsNote, doc) : null,
       transferNote ? createEl("div", { class: "route-meta" }, transferNote, doc) : null,
+      walkBreakdownNote ? createEl("div", { class: "route-meta" }, walkBreakdownNote, doc) : null,
       transitSplitNote ? createEl("div", { class: "route-meta" }, transitSplitNote, doc) : null,
       createEl("div", { class: "inline-actions" }, [
         createEl("button", { type: "button", class: "button button-secondary button-small", "data-action": "toggle-segments" }, "Segments", doc),
@@ -403,6 +412,7 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
 
   const mapEl = form.querySelector("#planner-map");
 
+  const submitBtn = form.querySelector('button[type="submit"]');
   enableInteractiveSubmit(form, "Compare journeys");
 
   let inputMode = locationFieldset ? "LOCATION" : "STOPS";
@@ -413,6 +423,23 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
   let mapInstance = null;
   let originMarker = null;
   let destMarker = null;
+  let isPlanning = false;
+
+  const clearRenderedResults = (message = "Endpoints changed. Click Compare journeys to update recommendations.") => {
+    tbody.replaceChildren(
+      createEl("tr", {}, [
+        createEl("td", { colspan: "8", class: "empty-cell" }, message, doc),
+      ], doc),
+    );
+    if (walkSummaryNote) {
+      walkSummaryNote.hidden = true;
+      walkSummaryNote.textContent = "";
+    }
+    if (omittedBox) {
+      omittedBox.hidden = true;
+      omittedBox.replaceChildren();
+    }
+  };
 
   const updateMapButtons = () => {
     if (originPickBtn) {
@@ -446,6 +473,7 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
             const pos = ev.target.getLatLng();
             originLocation = { latitude: pos.lat, longitude: pos.lng, label: "Map-selected origin", provenance: "map_selected" };
             syncLocationUI();
+            clearRenderedResults();
           });
         } else {
           originMarker.setLatLng([originLocation.latitude, originLocation.longitude]);
@@ -464,6 +492,7 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
             const pos = ev.target.getLatLng();
             destinationLocation = { latitude: pos.lat, longitude: pos.lng, label: "Map-selected destination", provenance: "map_selected" };
             syncLocationUI();
+            clearRenderedResults();
           });
         } else {
           destMarker.setLatLng([destinationLocation.latitude, destinationLocation.longitude]);
@@ -492,6 +521,7 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
     if (isLoc && mapInstance) {
       globalThis.setTimeout?.(() => mapInstance.invalidateSize(), 50);
     }
+    clearRenderedResults("Input mode changed. Click Compare journeys to calculate recommendations.");
   };
 
   modeLocationBtn?.addEventListener("click", () => setInputMode("LOCATION"));
@@ -506,13 +536,17 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
   });
   originClearBtn?.addEventListener("click", () => {
     originLocation = null;
+    if (originSearchInput) originSearchInput.value = "";
     if (originResultsList) originResultsList.replaceChildren();
     syncLocationUI();
+    clearRenderedResults("Origin cleared. Select a new origin and click Compare journeys.");
   });
   destClearBtn?.addEventListener("click", () => {
     destinationLocation = null;
+    if (destSearchInput) destSearchInput.value = "";
     if (destResultsList) destResultsList.replaceChildren();
     syncLocationUI();
+    clearRenderedResults("Destination cleared. Select a new destination and click Compare journeys.");
   });
   swapBtn?.addEventListener("click", () => {
     if (inputMode === "LOCATION") {
@@ -525,10 +559,11 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
       originSelect.value = destSelect.value;
       destSelect.value = tmpVal;
     }
+    clearRenderedResults("Origin and destination swapped. Click Compare journeys to recalculate.");
   });
 
   // Explicit user-initiated geocoding search (NO keystroke autocomplete).
-  const runLocationSearch = async (target, inputEl, listEl) => {
+  const runLocationSearch = async (target, inputEl, listEl, buttonEl) => {
     const query = String(inputEl?.value ?? "").trim();
     if (query.length < 2) {
       showStatusBanner(statusRegion, {
@@ -539,6 +574,11 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
       return;
     }
     if (listEl) listEl.replaceChildren();
+    const prevLabel = buttonEl?.textContent ?? "Search";
+    if (buttonEl) {
+      buttonEl.disabled = true;
+      buttonEl.textContent = "Searching...";
+    }
     try {
       const response = await api.get(`/api/locations/search?q=${encodeURIComponent(query)}&limit=5`);
       const items = Array.isArray(response?.locations) ? response.locations : [];
@@ -572,17 +612,37 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
           if (listEl) listEl.replaceChildren();
           updateMapButtons();
           syncLocationUI();
+          clearRenderedResults();
           mapInstance?.setView([selected.latitude, selected.longitude], 14);
         });
         listEl?.appendChild(li);
       }
     } catch (err) {
       showStatusBanner(statusRegion, formatBackendError(err), doc);
+    } finally {
+      if (buttonEl) {
+        buttonEl.disabled = false;
+        buttonEl.textContent = prevLabel;
+      }
     }
   };
 
-  originSearchBtn?.addEventListener("click", () => runLocationSearch("origin", originSearchInput, originResultsList));
-  destSearchBtn?.addEventListener("click", () => runLocationSearch("destination", destSearchInput, destResultsList));
+  originSearchInput?.addEventListener("input", () => originResultsList?.replaceChildren());
+  destSearchInput?.addEventListener("input", () => destResultsList?.replaceChildren());
+  originSearchInput?.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      runLocationSearch("origin", originSearchInput, originResultsList, originSearchBtn);
+    }
+  });
+  destSearchInput?.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      runLocationSearch("destination", destSearchInput, destResultsList, destSearchBtn);
+    }
+  });
+  originSearchBtn?.addEventListener("click", () => runLocationSearch("origin", originSearchInput, originResultsList, originSearchBtn));
+  destSearchBtn?.addEventListener("click", () => runLocationSearch("destination", destSearchInput, destResultsList, destSearchBtn));
 
   originGeoBtn?.addEventListener("click", () => {
     const geo = globalThis.navigator?.geolocation;
@@ -605,6 +665,7 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
         activeMapTarget = "destination";
         updateMapButtons();
         syncLocationUI();
+        clearRenderedResults();
         mapInstance?.setView([originLocation.latitude, originLocation.longitude], 14);
         showStatusBanner(statusRegion, {
           kind: "info",
@@ -641,6 +702,7 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
         }
         updateMapButtons();
         syncLocationUI();
+        clearRenderedResults();
       });
     } catch {
       mapEl.appendChild(createEl("p", { class: "form-note" }, "Interactive map could not be initialized. Use location search or stop-to-stop mode.", doc));
@@ -771,6 +833,7 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
         uses_smart_card: usesSmartCard,
       });
       if (!locResult.valid) {
+        clearRenderedResults("Fix the location selection before comparing journeys.");
         const firstErr = Object.values(locResult.errors)[0];
         showStatusBanner(statusRegion, {
           kind: "error",
@@ -788,6 +851,7 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
         uses_smart_card: usesSmartCard,
       });
       if (!stopResult.valid) {
+        clearRenderedResults("Fix the stop selection before comparing journeys.");
         applyFieldErrors(form, stopResult.errors, doc);
         showStatusBanner(statusRegion, {
           kind: "error",
@@ -799,6 +863,13 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
       payload = stopResult.payload;
     }
 
+    if (isPlanning) return;
+    isPlanning = true;
+    const prevSubmitText = submitBtn?.textContent ?? "Compare journeys";
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Planning...";
+    }
     try {
       const response = await api.post("/api/journeys/plan", payload);
       const recs = Array.isArray(response?.recommendations)
@@ -829,7 +900,14 @@ export function initPlannerPage(doc = globalThis.document, api = { get: apiGet, 
           : (response?.limitations ?? "No valid journey matched these endpoints within the configured walking limit."),
       }, doc);
     } catch (err) {
+      clearRenderedResults("Journey planning failed. Previous results were cleared.");
       showStatusBanner(statusRegion, formatBackendError(err), doc);
+    } finally {
+      isPlanning = false;
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = prevSubmitText;
+      }
     }
   });
 }

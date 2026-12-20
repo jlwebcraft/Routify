@@ -440,6 +440,119 @@ class TestLocationPlannerAPIIntegration(unittest.TestCase):
         self.assertEqual(resp.payload["recommendations"], [])
         self.assertGreater(resp.payload["walk_routing_summary"]["origin_unavailable_paths"], 0)
 
+    def test_walking_duration_uses_4_5_kmph_not_valhalla_time_and_no_double_counting(self) -> None:
+        # 3.967 km at Valhalla speed (~4.95 km/h) = 2886.5 s (48.11 min),
+        # but at Routify's approved 4.5 km/h = (3.967 / 4.5) * 60 = 52.8933... min.
+        def fake_valhalla(_u, body, _h, _t):
+            return {
+                "sources_to_targets": [
+                    [{"distance": 3.967, "time": 2886.5} for _ in body["targets"]]
+                    for _ in body["sources"]
+                ]
+            }
+
+        router = PedestrianRouter(
+            min_interval_s=0.0,
+            post_fn=fake_valhalla,
+            local_graph=LocalOsmWalkingGraph(nodes_csv=Path("missing_n.csv"), edges_csv=Path("missing_e.csv")),
+        )
+        walk = router.one_to_many((23.0124, 72.5637), [(23.0381, 72.5467)])[0]
+        self.assertAlmostEqual(walk.duration_min or 0.0, 52.8933, places=3)
+        d = walk.to_dict()
+        self.assertEqual(d["duration_method"], "routify_distance_over_speed_4_5_kmph")
+        self.assertAlmostEqual(d["duration_min"], 52.89, places=2)
+        self.assertAlmostEqual(d["provider_time_min_info_only"], 48.11, places=2)
+
+        # In full location planning, verify exact single-counted sum + separate walk fields:
+        h = self._make_handlers(
+            post_fn=lambda _u, body, _h, _t: {
+                "sources_to_targets": [[{"distance": 0.30, "time": 150.0} for _ in body["targets"]] for _ in body["sources"]]
+            }
+        )
+        body = {
+            "origin_location": {"latitude": 23.0124, "longitude": 72.5637, "label": "Paldi"},
+            "destination_location": {"latitude": 23.0381, "longitude": 72.5467, "label": "GU"},
+            "max_walk_m": 1000,
+            "period_type": "ALL_DAY",
+            "query_date": "2026-06-01",
+        }
+        resp = h.dispatch(APIRequest("POST", "/api/journeys/plan", {}, body, None, None, None, None))
+        direct = next(r for r in resp.payload["recommendations"] if r["route_ids"] == ["R_DIRECT"])
+        # 300 m = 4.00 min at 4.5 km/h (NOT Valhalla's 2.50 min!)
+        self.assertAlmostEqual(direct["access_walk"]["duration_min"], 4.0, places=2)
+        self.assertAlmostEqual(direct["egress_walk"]["duration_min"], 4.0, places=2)
+        self.assertEqual(direct["transfer_walk_m"], 0.0)
+        self.assertEqual(direct["transfer_walk_min"], 0.0)
+        # Access (4.0) + Egress (4.0) + Transit (18.0) + Wait (5.0) = 31.0 min exactly (zero double-counting!)
+        self.assertAlmostEqual(direct["total_duration_min"], 31.0, places=2)
+        self.assertAlmostEqual(direct["total_walk_min"], 8.0, places=2)
+        self.assertEqual(direct["walking_duration_formula"], "(distance_km / 4.5) * 60")
+
+    def test_location_plan_no_nearby_stops_returns_empty_honestly(self) -> None:
+        h = self._make_handlers()
+        # Far corner of Ahmedabad–Gandhinagar study area with zero fixture stops nearby
+        body = {
+            "origin_location": {"latitude": 23.30, "longitude": 72.80, "label": "Remote"},
+            "destination_location": {"latitude": 23.0381, "longitude": 72.5467, "label": "GU"},
+            "max_walk_m": 500,
+        }
+        resp = h.dispatch(APIRequest("POST", "/api/journeys/plan", {}, body, None, None, None, None))
+        self.assertEqual(resp.status, 200)
+        self.assertEqual(resp.payload["recommendations"], [])
+        self.assertEqual(resp.payload["walk_routing_summary"]["origin_candidates_checked"], 0)
+        self.assertEqual(len(resp.payload["omitted_categories"]), 4)
+
+    def test_external_failures_malformed_valhalla_and_empty_geocoding(self) -> None:
+        # Malformed Valhalla cells (bool, string, NaN, negative) must become UNAVAILABLE, never 0 m
+        for bad_cell in (
+            {"distance": True, "time": 10},
+            {"distance": "0.5", "time": 10},
+            {"distance": float("nan"), "time": 10},
+            {"distance": -0.2, "time": 10},
+        ):
+            router = PedestrianRouter(
+                min_interval_s=0.0,
+                post_fn=lambda _u, _b, _h, _t, c=bad_cell: {"sources_to_targets": [[c]]},
+                local_graph=LocalOsmWalkingGraph(nodes_csv=Path("missing_n.csv"), edges_csv=Path("missing_e.csv")),
+            )
+            w = router.one_to_many((23.0124, 72.5637), [(23.0130, 72.5645)])[0]
+            self.assertFalse(w.is_available, f"expected unavailable for {bad_cell}")
+            self.assertIsNone(w.distance_m)
+
+        # Empty geocoding results return 200 NO_RESULTS
+        h_empty = self._make_handlers(fetch_fn=lambda _u, _h, _t: [])
+        resp_empty = h_empty.dispatch(APIRequest("GET", "/api/locations/search", {"q": ["NoSuchPlaceXYZ"]}, None, None, None, None, None))
+        self.assertEqual(resp_empty.status, 200)
+        self.assertEqual(resp_empty.payload["status"], "NO_RESULTS")
+        self.assertEqual(resp_empty.payload["locations"], [])
+
+        # Timeout/HTTP error on Nominatim returns sanitized 503 with zero stack trace
+        h_timeout = self._make_handlers(fetch_fn=lambda _u, _h, _t: (_ for _ in ()).throw(GeocodingUnavailableError("timeout")))
+        resp_to = h_timeout.dispatch(APIRequest("GET", "/api/locations/search", {"q": ["Paldi"]}, None, None, None, None, None))
+        self.assertEqual(resp_to.status, 503)
+        self.assertEqual(resp_to.payload["code"], "GEOCODING_UNAVAILABLE")
+        self.assertNotIn("Traceback", str(resp_to.payload))
+
+    def test_fastest_strictly_rejects_slightly_slower_candidate(self) -> None:
+        alts = [
+            {
+                "boarding_stop_id": "B1", "alighting_stop_id": "D1", "route_ids": ["R1"], "modes": ["BRTS"],
+                "transfer_stops": [], "transfer_count": 0, "total_duration_min": 20.00,
+                "total_fare_inr": None, "fare_status": "UNAVAILABLE", "composite_score": 90.0,
+            },
+            {
+                "boarding_stop_id": "B2", "alighting_stop_id": "D1", "route_ids": ["R2"], "modes": ["BRTS"],
+                "transfer_stops": [], "transfer_count": 0, "total_duration_min": 20.04,
+                "total_fare_inr": None, "fare_status": "UNAVAILABLE", "composite_score": 80.0,
+            },
+        ]
+        sel = select_recommendations(alts)
+        best = next(r for r in sel.recommendations if r["recommendation_category"] == "BEST_OVERALL")
+        self.assertEqual(best["route_ids"], ["R1"])
+        self.assertIn("FASTEST", best["also_qualifies_for"])
+        # R2 (20.04 min) must NOT be labelled FASTEST!
+        self.assertFalse(any(r["route_ids"] == ["R2"] and r["recommendation_category"] == "FASTEST" for r in sel.recommendations))
+
 
 if __name__ == "__main__":
     unittest.main()
