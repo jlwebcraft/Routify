@@ -25,6 +25,12 @@ from routify.analytics.expenditure import (
     FareStatus,
     calculate_commuting_expenditure,
 )
+from routify.analytics.reliability import (
+    EmpiricalReliabilityResult,
+    calculate_journey_stability,
+    rank_journey_recommendations,
+    validate_measurement_type,
+)
 
 __all__ = [
     "MEASUREMENT_TYPES", "StatisticsResult", "calculate_statistics",
@@ -33,4 +39,6 @@ __all__ = [
     "compare_peak_cohorts", "parse_service_time",
     "CommutingConfiguration", "DiscountMetadata", "ExpenditureResult",
     "FareComponent", "FareStatus", "calculate_commuting_expenditure",
+    "EmpiricalReliabilityResult", "calculate_journey_stability",
+    "rank_journey_recommendations", "validate_measurement_type",
 ]

@@ -110,6 +110,8 @@ The existing defaults remain unchanged: `H_ref=10`, `H_fallback=20`, `alpha=10`,
 
 Always preserve the label: **Heuristic Journey Stability Indicator (Estimated — Not Live Reliability)**. It is an assumption-based journey heuristic, not empirical service reliability and not a delay prediction. Scheduled timetable information describes planned service. Timetable anomalies indicate data-quality concerns; neither scheduled headways nor anomalies measure observed reliability.
 
+The P07-T04 analytics API delegates `calculate_journey_stability` directly to this Phase 6 implementation and returns its immutable `StabilityIndicator` unchanged. `rank_journey_recommendations` delegates to `JourneyScorer`; it does not normalize or rank independently. `EmpiricalReliabilityResult` explicitly reports `UNAVAILABLE` with a `None` value because no approved observations exist. `validate_measurement_type` recognizes only `measured`, `scheduled`, `headway_estimated`, or `synthetic` as separate journey-series labels; it does not classify or merge segment duration bases or walking estimates.
+
 Empirical reliability is unavailable until an approved observed-delay source, provenance/verification contract, schema, and sufficient observations exist. Do not derive it from schedules or create synthetic empirical reliability scores.
 
 **Reference cases:** With one transfer, mean available headway 15, and no missing fraction, score is 85. With one transfer, all headways missing, fallback 20 and missing fraction 1, score is 75 and basis is `fallback_all_headways_missing`.
