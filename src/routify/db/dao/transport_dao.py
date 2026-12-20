@@ -346,5 +346,212 @@ class TransportDAO:
         except psycopg.Error as exc:
             raise translate_db_error(exc, context="TransportDAO.list_direct_candidate_route_ids") from exc
 
+    def list_stops_by_ids(
+        self,
+        conn: psycopg.Connection,
+        stop_ids: list[str] | tuple[str, ...] | set[str],
+    ) -> dict[str, TransportStop]:
+        """Batch-fetch specific stops keyed by ``stop_id``."""
+        ids = sorted({validate_non_empty_str(s, "stop_id", min_length=1, max_length=40) for s in stop_ids})
+        if not ids:
+            return {}
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"SELECT {_STOP_COLS} FROM TransportStops WHERE stop_id = ANY(%s) ORDER BY stop_id",
+                    (ids,),
+                )
+                rows = cur.fetchall()
+        except psycopg.Error as exc:
+            raise translate_db_error(exc, context="TransportDAO.list_stops_by_ids") from exc
+        return {row[0]: _row_to_stop(row) for row in rows}
+
+    def list_routes_by_ids(
+        self,
+        conn: psycopg.Connection,
+        route_ids: list[str] | tuple[str, ...] | set[str],
+    ) -> dict[str, TransportRoute]:
+        """Batch-fetch specific routes keyed by ``route_id``."""
+        ids = sorted({validate_non_empty_str(r, "route_id", min_length=1, max_length=48) for r in route_ids})
+        if not ids:
+            return {}
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"SELECT {_ROUTE_COLS} FROM TransportRoutes WHERE route_id = ANY(%s) ORDER BY route_id",
+                    (ids,),
+                )
+                rows = cur.fetchall()
+        except psycopg.Error as exc:
+            raise translate_db_error(exc, context="TransportDAO.list_routes_by_ids") from exc
+        return {row[0]: _row_to_route(row) for row in rows}
+
+    def list_route_stops_batch(
+        self,
+        conn: psycopg.Connection,
+        route_ids: list[str] | tuple[str, ...] | set[str],
+    ) -> dict[str, list[dict[str, object]]]:
+        """Batch-fetch ordered ``RouteStops`` projections grouped by ``route_id``."""
+        ids = sorted({validate_non_empty_str(r, "route_id", min_length=1, max_length=48) for r in route_ids})
+        if not ids:
+            return {}
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"""
+                    SELECT {_ROUTE_STOP_COLS}
+                    FROM RouteStops
+                    WHERE route_id = ANY(%s)
+                    ORDER BY route_id, direction, stop_sequence
+                    """,
+                    (ids,),
+                )
+                rows = cur.fetchall()
+        except psycopg.Error as exc:
+            raise translate_db_error(exc, context="TransportDAO.list_route_stops_batch") from exc
+        grouped: dict[str, list[dict[str, object]]] = {rid: [] for rid in ids}
+        for r in rows:
+            grouped[r[0]].append(
+                {
+                    "route_id": r[0],
+                    "direction": r[1],
+                    "stop_sequence": r[2],
+                    "stop_id": r[3],
+                    "cumulative_distance_km": decimal_from_db(r[4]),
+                    "scheduled_segment_minutes": decimal_from_db(r[5]),
+                    "is_estimated": r[6],
+                }
+            )
+        return grouped
+
+    def list_timetables_batch(
+        self,
+        conn: psycopg.Connection,
+        route_ids: list[str] | tuple[str, ...] | set[str],
+    ) -> dict[str, list[Timetable]]:
+        """Batch-fetch ``Timetables`` grouped by ``route_id``."""
+        ids = sorted({validate_non_empty_str(r, "route_id", min_length=1, max_length=48) for r in route_ids})
+        if not ids:
+            return {}
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"""
+                    SELECT {_TIMETABLE_COLS}
+                    FROM Timetables
+                    WHERE route_id = ANY(%s)
+                    ORDER BY route_id, timetable_id
+                    """,
+                    (ids,),
+                )
+                rows = cur.fetchall()
+        except psycopg.Error as exc:
+            raise translate_db_error(exc, context="TransportDAO.list_timetables_batch") from exc
+        grouped: dict[str, list[Timetable]] = {rid: [] for rid in ids}
+        for r in rows:
+            grouped[r[1]].append(_row_to_timetable(r))
+        return grouped
+
+    def list_one_transfer_candidates(
+        self,
+        conn: psycopg.Connection,
+        origin_stop_id: str,
+        destination_stop_id: str,
+        *,
+        query_date: date | None = None,
+        limit: int = 12,
+    ) -> list[dict[str, object]]:
+        """Find bounded same-stop one-transfer candidate route pairs via canonical ``stop_id``.
+
+        Deduplicates by ``(r1_id, r2_id)`` selecting the shortest hop-count transfer
+        stop, excludes origin/destination as transfer points, enforces directionality
+        (allowing Metro ``UP`` reverse traversal), and never infers walking edges.
+        """
+        orig = validate_non_empty_str(origin_stop_id, "origin_stop_id", min_length=1, max_length=40)
+        dest = validate_non_empty_str(destination_stop_id, "destination_stop_id", min_length=1, max_length=40)
+        if orig == dest or limit < 1:
+            return []
+        capped_limit = min(int(limit), 25)
+        date_clause_1 = ""
+        date_clause_2 = ""
+        if query_date is not None:
+            date_clause_1 = " AND r1.effective_from <= %s AND (r1.effective_to IS NULL OR r1.effective_to >= %s)"
+            date_clause_2 = " AND r2.effective_from <= %s AND (r2.effective_to IS NULL OR r2.effective_to >= %s)"
+
+        sql = f"""
+            WITH leg1 AS (
+                SELECT DISTINCT
+                    r1.route_id AS r1_id,
+                    x1.stop_id AS xfer_stop_id,
+                    ABS(x1.stop_sequence - o.stop_sequence) AS hops1
+                FROM RouteStops o
+                JOIN TransportRoutes r1 ON r1.route_id = o.route_id AND r1.is_active = TRUE{date_clause_1}
+                JOIN RouteStops x1 ON x1.route_id = r1.route_id
+                WHERE o.stop_id = %s
+                  AND x1.stop_id <> %s
+                  AND x1.stop_id <> %s
+                  AND (
+                      (o.direction = x1.direction AND o.stop_sequence < x1.stop_sequence)
+                      OR (r1.mode_id = 'METRO' AND o.direction = 'UP' AND x1.direction = 'UP' AND o.stop_sequence <> x1.stop_sequence)
+                  )
+            ),
+            leg2 AS (
+                SELECT DISTINCT
+                    r2.route_id AS r2_id,
+                    x2.stop_id AS xfer_stop_id,
+                    ABS(d.stop_sequence - x2.stop_sequence) AS hops2
+                FROM RouteStops d
+                JOIN TransportRoutes r2 ON r2.route_id = d.route_id AND r2.is_active = TRUE{date_clause_2}
+                JOIN RouteStops x2 ON x2.route_id = r2.route_id
+                WHERE d.stop_id = %s
+                  AND x2.stop_id <> %s
+                  AND x2.stop_id <> %s
+                  AND (
+                      (x2.direction = d.direction AND x2.stop_sequence < d.stop_sequence)
+                      OR (r2.mode_id = 'METRO' AND x2.direction = 'UP' AND d.direction = 'UP' AND x2.stop_sequence <> d.stop_sequence)
+                  )
+            ),
+            paired AS (
+                SELECT
+                    l1.r1_id,
+                    l1.xfer_stop_id,
+                    l2.r2_id,
+                    l1.hops1 + l2.hops2 AS total_hops,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY l1.r1_id, l2.r2_id
+                        ORDER BY (l1.hops1 + l2.hops2) ASC, l1.xfer_stop_id ASC
+                    ) AS rn
+                FROM leg1 l1
+                JOIN leg2 l2 ON l1.xfer_stop_id = l2.xfer_stop_id AND l1.r1_id <> l2.r2_id
+            )
+            SELECT r1_id, xfer_stop_id, r2_id, total_hops
+            FROM paired
+            WHERE rn = 1
+            ORDER BY total_hops ASC, r1_id ASC, r2_id ASC, xfer_stop_id ASC
+            LIMIT %s
+        """
+        # Build parameter order strictly matching SQL placeholder positions.
+        ordered_params: list[object] = []
+        if query_date is not None:
+            ordered_params.extend([query_date, query_date])
+        ordered_params.extend([orig, orig, dest])
+        if query_date is not None:
+            ordered_params.extend([query_date, query_date])
+        ordered_params.extend([dest, orig, dest, capped_limit])
+        try:
+            with conn.cursor() as cur:
+                cur.execute(sql, tuple(ordered_params))
+                return [
+                    {
+                        "r1_id": str(row[0]),
+                        "xfer_stop_id": str(row[1]),
+                        "r2_id": str(row[2]),
+                        "total_hops": int(row[3]),
+                    }
+                    for row in cur.fetchall()
+                ]
+        except psycopg.Error as exc:
+            raise translate_db_error(exc, context="TransportDAO.list_one_transfer_candidates") from exc
+
 
 __all__ = ["TransportDAO"]

@@ -761,36 +761,95 @@ class RoutifyAPIHandlers:
         period = validate_choice(str(body.get("period_type") or "ALL_DAY").upper(), "period_type", PERIOD_TYPES)
         uses_smart_card = _parse_bool_field(body.get("uses_smart_card"), "uses_smart_card", default=False)
         query_date = _parse_date_field(body.get("query_date"), "query_date", required=False) or date.today()
+        max_transfers_raw = body.get("max_transfers", 1)
+        if isinstance(max_transfers_raw, bool) or not isinstance(max_transfers_raw, int) or max_transfers_raw not in (0, 1):
+            raise ValidationError("max_transfers must be 0 or 1.")
+        max_transfers = max_transfers_raw
 
-        with self._open_conn("analytics") as conn:
-            origin_stop = self._transport.get_stop_by_id(conn, origin_id) if hasattr(self._transport, "get_stop_by_id") else None
-            dest_stop = self._transport.get_stop_by_id(conn, dest_id) if hasattr(self._transport, "get_stop_by_id") else None
-            if hasattr(self._transport, "get_stop_by_id"):
+        supports_batched = all(
+            hasattr(self._transport, name)
+            for name in (
+                "get_stop_by_id",
+                "list_direct_candidate_route_ids",
+                "list_one_transfer_candidates",
+                "list_routes_by_ids",
+                "list_route_stops_batch",
+                "list_timetables_batch",
+                "list_stops_by_ids",
+            )
+        )
+
+        plans: list[JourneyPlan] = []
+        timetables: list[Timetable] = []
+        seen_identities: set[tuple[tuple[object, ...], ...]] = set()
+
+        if supports_batched:
+            with self._open_conn("analytics") as conn:
+                origin_stop = self._transport.get_stop_by_id(conn, origin_id)
+                dest_stop = self._transport.get_stop_by_id(conn, dest_id)
                 if origin_stop is None:
                     raise EntityNotFoundError(f"Unknown origin stop_id {origin_id!r}.")
                 if dest_stop is None:
                     raise EntityNotFoundError(f"Unknown destination stop_id {dest_id!r}.")
 
-            if hasattr(self._transport, "list_direct_candidate_route_ids"):
-                candidate_ids = set(
-                    self._transport.list_direct_candidate_route_ids(
-                        conn, origin_id, dest_id, query_date=query_date
-                    )
+                direct_ids = self._transport.list_direct_candidate_route_ids(
+                    conn, origin_id, dest_id, query_date=query_date
                 )
-                all_active = self._transport.list_routes(conn, active_only=True)
-                candidate_routes = [r for r in all_active if r.route_id in candidate_ids]
-                stops_by_id = {s.stop_id: s for s in self._transport.list_stops(conn)}
-            else:
-                candidate_routes = self._transport.list_routes(conn, active_only=True)
-                stops_by_id = {s.stop_id: s for s in self._transport.list_stops(conn)}
-                origin_stop = stops_by_id.get(origin_id)
-                dest_stop = stops_by_id.get(dest_id)
+                transfer_pairs = (
+                    self._transport.list_one_transfer_candidates(
+                        conn, origin_id, dest_id, query_date=query_date, limit=12
+                    )
+                    if max_transfers >= 1
+                    else []
+                )
+                all_route_ids = set(direct_ids)
+                transfer_stop_ids = {origin_id, dest_id}
+                for pair in transfer_pairs:
+                    all_route_ids.add(str(pair["r1_id"]))
+                    all_route_ids.add(str(pair["r2_id"]))
+                    transfer_stop_ids.add(str(pair["xfer_stop_id"]))
 
-            route_data: list[tuple[TransportRoute, list[RouteStopRecord], list[Timetable]]] = []
-            candidate_modes: set[str] = set()
-            for r in candidate_routes:
-                rs_rows = self._transport.list_route_stops(conn, r.route_id)
-                records = [
+                if all_route_ids:
+                    routes_by_id = self._transport.list_routes_by_ids(conn, all_route_ids)
+                    rs_by_route = self._transport.list_route_stops_batch(conn, all_route_ids)
+                    tt_by_route = self._transport.list_timetables_batch(conn, all_route_ids)
+                    needed_stop_ids = set(transfer_stop_ids)
+                    for route in routes_by_id.values():
+                        needed_stop_ids.add(route.origin_stop_id)
+                        needed_stop_ids.add(route.destination_stop_id)
+                    for rows in rs_by_route.values():
+                        for row in rows:
+                            needed_stop_ids.add(str(row["stop_id"]))
+                    stops_by_id = self._transport.list_stops_by_ids(conn, needed_stop_ids)
+
+                    candidate_modes = sorted({r.mode_id for r in routes_by_id.values()})
+                    zone_pairs: set[tuple[str, str]] = set()
+                    if origin_stop.zone_code and dest_stop.zone_code:
+                        zone_pairs.add((origin_stop.zone_code, dest_stop.zone_code))
+                    for pair in transfer_pairs:
+                        xstop = stops_by_id.get(str(pair["xfer_stop_id"]))
+                        if xstop is None:
+                            continue
+                        if origin_stop.zone_code and xstop.zone_code:
+                            zone_pairs.add((origin_stop.zone_code, xstop.zone_code))
+                        if xstop.zone_code and dest_stop.zone_code:
+                            zone_pairs.add((xstop.zone_code, dest_stop.zone_code))
+
+                    fare_rules = self._fares.list_fare_rules_for_zone_pairs(
+                        conn,
+                        mode_ids=tuple(candidate_modes),
+                        query_date=query_date,
+                        zone_pairs=zone_pairs,
+                    )
+                else:
+                    routes_by_id = {}
+                    rs_by_route = {}
+                    tt_by_route = {}
+                    stops_by_id = {}
+                    fare_rules = []
+
+            def _route_records(route_id: str) -> list[RouteStopRecord]:
+                return [
                     RouteStopRecord(
                         route_id=rs["route_id"],
                         direction=rs["direction"],
@@ -800,59 +859,197 @@ class RoutifyAPIHandlers:
                         scheduled_segment_minutes=rs["scheduled_segment_minutes"],
                         is_estimated=rs["is_estimated"],
                     )
-                    for rs in rs_rows
+                    for rs in rs_by_route.get(route_id, [])
                 ]
-                if not records:
-                    continue
-                tts = self._transport.list_timetables(conn, route_id=r.route_id)
-                route_data.append((r, records, tts))
-                candidate_modes.add(r.mode_id)
 
-            if hasattr(self._fares, "list_relevant_fare_rules") and candidate_modes:
-                fare_rules = self._fares.list_relevant_fare_rules(
-                    conn,
-                    mode_ids=tuple(sorted(candidate_modes)),
-                    query_date=query_date,
-                    from_zone=None if origin_stop is None else origin_stop.zone_code,
-                    to_zone=None if dest_stop is None else dest_stop.zone_code,
+            def _build_single_route_graph(route_id: str) -> tuple[TransitGraph | None, list[Timetable]]:
+                route = routes_by_id.get(route_id)
+                records = _route_records(route_id)
+                if route is None or not records:
+                    return None, []
+                req_stops = {rec.stop_id for rec in records} | {route.origin_stop_id, route.destination_stop_id}
+                models = [stops_by_id[sid] for sid in req_stops if sid in stops_by_id]
+                graph = TransitGraph.build(
+                    stops=models,
+                    routes=[route],
+                    route_stops=records,
+                    transfers=(),
+                    infer_metro_reverse=True,
+                    allow_fallback_transfers=False,
                 )
-            else:
-                fare_rules = self._fares.list_fare_rules(conn) if candidate_modes else []
+                return graph, tt_by_route.get(route_id, [])
 
-        # Plan each candidate direct route independently to avoid exponential DFS jumps
-        # across overlapping routes when no explicit cross-route transfer edges exist.
-        plans: list[JourneyPlan] = []
-        timetables: list[Timetable] = []
-        for route, records, tts in route_data:
-            needed_ids = {rec.stop_id for rec in records} | {route.origin_stop_id, route.destination_stop_id}
-            route_stops_models = [stops_by_id[sid] for sid in needed_ids if sid in stops_by_id]
-            if origin_id not in needed_ids or dest_id not in needed_ids:
-                continue
-            graph = TransitGraph.build(
-                stops=route_stops_models,
-                routes=[route],
-                route_stops=records,
-                transfers=(),
-                infer_metro_reverse=True,
-                allow_fallback_transfers=False,
-            )
-            planner = JourneyPlanner(graph)
-            try:
-                found = planner.plan(
-                    origin_id,
-                    dest_id,
-                    k=3,
-                    timetables=tts,
-                    fare_rules=fare_rules,
+            # Cache single-route graphs across direct and 1-transfer candidates.
+            graph_cache: dict[str, tuple[TransitGraph | None, list[Timetable]]] = {}
+
+            def _get_route_graph(route_id: str) -> tuple[TransitGraph | None, list[Timetable]]:
+                if route_id not in graph_cache:
+                    graph_cache[route_id] = _build_single_route_graph(route_id)
+                return graph_cache[route_id]
+
+            used_tt_ids: set[str] = set()
+
+            def _add_timetables(tts: list[Timetable]) -> None:
+                for tt in tts:
+                    if tt.timetable_id not in used_tt_ids:
+                        used_tt_ids.add(tt.timetable_id)
+                        timetables.append(tt)
+
+            # 1. Direct single-route journeys (0 transfers)
+            for rid in direct_ids:
+                graph, tts = _get_route_graph(rid)
+                if graph is None:
+                    continue
+                try:
+                    found = JourneyPlanner(graph).plan(
+                        origin_id,
+                        dest_id,
+                        k=3,
+                        timetables=tts,
+                        fare_rules=fare_rules,
+                        query_date=query_date,
+                        period_type=period,
+                        uses_smart_card=uses_smart_card,
+                        card_type="NCMC" if uses_smart_card else "NONE",
+                    )
+                except (EntityNotFoundError, ValidationError):
+                    continue
+                _add_timetables(tts)
+                for plan in found:
+                    if plan.route_identity not in seen_identities:
+                        seen_identities.add(plan.route_identity)
+                        plans.append(plan)
+
+            # 2. Bounded same-stop 1-transfer journeys (exactly 1 route change)
+            for pair in transfer_pairs:
+                r1_id = str(pair["r1_id"])
+                xfer_id = str(pair["xfer_stop_id"])
+                r2_id = str(pair["r2_id"])
+                g1, tts1 = _get_route_graph(r1_id)
+                g2, tts2 = _get_route_graph(r2_id)
+                if g1 is None or g2 is None:
+                    continue
+                try:
+                    leg1_list = JourneyPlanner(g1).plan(
+                        origin_id,
+                        xfer_id,
+                        k=1,
+                        timetables=tts1,
+                        fare_rules=fare_rules,
+                        query_date=query_date,
+                        period_type=period,
+                        uses_smart_card=uses_smart_card,
+                        card_type="NCMC" if uses_smart_card else "NONE",
+                    )
+                    leg2_list = JourneyPlanner(g2).plan(
+                        xfer_id,
+                        dest_id,
+                        k=1,
+                        timetables=tts2,
+                        fare_rules=fare_rules,
+                        query_date=query_date,
+                        period_type=period,
+                        uses_smart_card=uses_smart_card,
+                        card_type="NCMC" if uses_smart_card else "NONE",
+                    )
+                except (EntityNotFoundError, ValidationError):
+                    continue
+                leg1, leg2 = leg1_list[0], leg2_list[0]
+                leg1_stops = {origin_id} | {e.to_stop_id for e in leg1.segments}
+                leg2_stops = {xfer_id} | {e.to_stop_id for e in leg2.segments}
+                # Enforce simple cycle-free path sharing only the transfer stop.
+                if (leg1_stops & leg2_stops) != {xfer_id}:
+                    continue
+                combined_edges = leg1.segments + leg2.segments
+                combined_tts = tuple(tts1) + tuple(tts2)
+                combined_stop_ids = leg1_stops | leg2_stops
+                combined_graph = TransitGraph.build(
+                    stops=[stops_by_id[sid] for sid in combined_stop_ids if sid in stops_by_id],
+                    routes=[],
+                    route_stops=[],
+                    transfers=(),
+                    infer_metro_reverse=False,
+                    allow_fallback_transfers=False,
+                )
+                built = JourneyPlanner(combined_graph)._build_result(
+                    origin=origin_id,
+                    destination=dest_id,
+                    edges=combined_edges,
+                    timetables=combined_tts,
+                    fare_rules=tuple(fare_rules),
                     query_date=query_date,
+                    day_type="DAILY",
                     period_type=period,
+                    rider_category=None,
                     uses_smart_card=uses_smart_card,
                     card_type="NCMC" if uses_smart_card else "NONE",
+                    is_cross_phase_metro=False,
+                    walking_speed_kmph=4.5,
                 )
-            except (EntityNotFoundError, ValidationError):
-                continue
-            plans.extend(found)
-            timetables.extend(tts)
+                if built.transfer_count != 1:
+                    continue
+                if built.route_identity not in seen_identities:
+                    seen_identities.add(built.route_identity)
+                    _add_timetables(tts1)
+                    _add_timetables(tts2)
+                    plans.append(built)
+        else:
+            # Isolated fake-DAO fallback path used by unit tests without batched DAO helpers.
+            with self._open_conn("analytics") as conn:
+                all_active = self._transport.list_routes(conn, active_only=True)
+                stops_by_id = {s.stop_id: s for s in self._transport.list_stops(conn)}
+                route_records_map: dict[str, list[RouteStopRecord]] = {}
+                tts_map: dict[str, list[Timetable]] = {}
+                for r in all_active:
+                    rs_rows = self._transport.list_route_stops(conn, r.route_id)
+                    route_records_map[r.route_id] = [
+                        RouteStopRecord(
+                            route_id=rs["route_id"],
+                            direction=rs["direction"],
+                            stop_sequence=rs["stop_sequence"],
+                            stop_id=rs["stop_id"],
+                            cumulative_distance_km=rs["cumulative_distance_km"],
+                            scheduled_segment_minutes=rs["scheduled_segment_minutes"],
+                            is_estimated=rs["is_estimated"],
+                        )
+                        for rs in rs_rows
+                    ]
+                    tts_map[r.route_id] = self._transport.list_timetables(conn, route_id=r.route_id)
+                fare_rules = self._fares.list_fare_rules(conn) if all_active else []
+            for r in all_active:
+                recs = route_records_map[r.route_id]
+                if not recs:
+                    continue
+                needed_ids = {rec.stop_id for rec in recs} | {r.origin_stop_id, r.destination_stop_id}
+                if origin_id not in needed_ids or dest_id not in needed_ids:
+                    continue
+                graph = TransitGraph.build(
+                    stops=[stops_by_id[sid] for sid in needed_ids if sid in stops_by_id],
+                    routes=[r],
+                    route_stops=recs,
+                    transfers=(),
+                    infer_metro_reverse=True,
+                    allow_fallback_transfers=False,
+                )
+                try:
+                    found = JourneyPlanner(graph).plan(
+                        origin_id,
+                        dest_id,
+                        k=3,
+                        timetables=tts_map[r.route_id],
+                        fare_rules=fare_rules,
+                        query_date=query_date,
+                        period_type=period,
+                        uses_smart_card=uses_smart_card,
+                        card_type="NCMC" if uses_smart_card else "NONE",
+                    )
+                except (EntityNotFoundError, ValidationError):
+                    continue
+                timetables.extend(tts_map[r.route_id])
+                for plan in found:
+                    if plan.route_identity not in seen_identities:
+                        seen_identities.add(plan.route_identity)
+                        plans.append(plan)
 
         weights = PreferenceWeights()
         session = self._sessions.get_valid(req.session_token, touch=False)
@@ -921,16 +1118,27 @@ class RoutifyAPIHandlers:
             total_wait = None if plan.waiting_duration_min is None else round(plan.waiting_duration_min, 2)
             fare_val = plan.fare_amount_inr if plan.fare_status in ("VERIFIED", "PROVISIONAL") else None
             rec_label = "Recommended" if item.ranking_position == 1 else f"Rank #{item.ranking_position}"
+            transfer_stops: list[str] = []
+            prev_route_id: str | None = None
+            for edge in plan.segments:
+                if edge.edge_type != "WALK":
+                    if prev_route_id is not None and edge.route_id != prev_route_id:
+                        transfer_stops.append(edge.from_stop_id)
+                    prev_route_id = edge.route_id
             alternatives.append({
                 "plan_id": plan_id,
                 "option_index": idx,
                 "recommendation": rec_label,
                 "modes": list(plan.modes),
                 "primary_route_id": plan.route_ids[0] if plan.route_ids else None,
+                "route_ids": list(plan.route_ids),
                 "total_duration_min": total_dur,
                 "total_walk_m": round(plan.walking_distance_m, 2),
                 "total_wait_min": total_wait,
                 "transfer_count": plan.transfer_count,
+                "transfer_kind": "SAME_STOP" if plan.transfer_count > 0 else "DIRECT",
+                "transfer_stops": transfer_stops,
+                "transfer_time_basis": "BOARDING_HEADWAY_WAIT_ONLY" if plan.transfer_count > 0 else None,
                 "total_fare_inr": _json_safe(fare_val),
                 "fare_status": plan.fare_status,
                 "composite_score": _json_safe(round(float(item.composite_score), 2)),
@@ -963,7 +1171,8 @@ class RoutifyAPIHandlers:
                 "period_type": period,
                 "alternatives": alternatives,
                 "limitations": (
-                    "Only explicit recorded edges are traversed; nearby coordinates do not create pedestrian links. "
+                    "Evaluates direct (0-transfer) and bounded same-stop (1-transfer) journeys on canonical shared stop IDs only. "
+                    "No cross-stop walking links are inferred from proximity, and transfer time equals expected destination boarding wait (H/2) only. "
                     "Stability is a heuristic estimate, not observed reliability."
                 ),
             },
