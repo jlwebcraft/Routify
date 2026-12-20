@@ -2,7 +2,7 @@
 
 **Academic Project:** End-Semester Project, Lok Jagruti University (LJU)  
 **Repository:** https://github.com/jlwebcraft/Routify  
-**Current Status:** Phase 0 — Project Foundation & Final Audit Complete *(Application implementation starts in Phase 1)*
+**Current Status:** Phases 0–14 Complete (`P02-T06` intentionally deferred per no-synthetic boundary) · **431 Tests Passing (`VERDICT: PASS`)**
 
 ---
 
@@ -58,7 +58,7 @@ Ahmedabad commuters currently rely on fragmented operator portals without a unif
 |---|---|
 | **Frontend** | HTML5, CSS3, Bootstrap 5, Vanilla JavaScript ES6 |
 | **Backend & Analytics** | Python 3, Python Standard Library (`http.server` localhost-only academic prototype bridge), NumPy, Matplotlib, Streamlit |
-| **Database** | PostgreSQL or MySQL (final selection verified in Phase 3) |
+| **Database** | PostgreSQL 18.4 (`routify_db`, `psycopg[binary]==3.3.10`, zero ORM) |
 | **Testing & QA** | Python `unittest` / approved test runner, SQL verification tests, HTTP prototype security tests, Gravitas reliability workflow |
 
 Explicitly excluded technologies: React, Next.js, Node.js, Express, Flask, FastAPI, MongoDB.
@@ -90,12 +90,19 @@ Then open `http://127.0.0.1:8000/`. Bootstrap CSS is loaded from jsDelivr; zero 
 
 ## 8. Project Setup & Documentation Index
 
-This repository currently contains **Phase 0 planning, architecture, audited data-source research, and verification documentation**:
+Start with [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md) for step-by-step installation, PostgreSQL 18.4 initialization, `.env` configuration, and launching both interfaces.
 
 - **Master Development Roadmap:** [roadmap.md](roadmap.md)
+- **Setup & Operations Runbook:** [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)
+- **API Reference (Phase 12):** [docs/API_REFERENCE.md](docs/API_REFERENCE.md)
+- **User & Administrator Guide:** [docs/USER_GUIDE.md](docs/USER_GUIDE.md)
+- **Academic Demo Guide (LJU):** [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md)
+- **Frontend Guide (Phases 10–11):** [docs/FRONTEND_GUIDE.md](docs/FRONTEND_GUIDE.md)
+- **Phase 13 Verification Report:** [docs/testing/VERIFICATION_REPORT.md](docs/testing/VERIFICATION_REPORT.md)
 - **Project Overview & Scope Boundaries:** [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md)
 - **Approved Technology Stack:** [docs/TECH_STACK.md](docs/TECH_STACK.md)
 - **System Architecture & Prototype Security:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- **DSA Complexity Analysis:** [docs/DSA_COMPLEXITY_ANALYSIS.md](docs/DSA_COMPLEXITY_ANALYSIS.md)
 - **Data Source Register:** [docs/data/DATA_SOURCE_REGISTER.md](docs/data/DATA_SOURCE_REGISTER.md)
 - **Data Acquisition Plan:** [docs/data/DATA_ACQUISITION_PLAN.md](docs/data/DATA_ACQUISITION_PLAN.md)
 - **Data Processing Plan:** [docs/data/DATA_PROCESSING_PLAN.md](docs/data/DATA_PROCESSING_PLAN.md)
@@ -103,5 +110,3 @@ This repository currently contains **Phase 0 planning, architecture, audited dat
 - **Database Design Plan:** [docs/database/DB_DESIGN_PLAN.md](docs/database/DB_DESIGN_PLAN.md)
 - **Analytics Methodology:** [docs/analytics/ANALYTICS_METHODOLOGY.md](docs/analytics/ANALYTICS_METHODOLOGY.md)
 - **Testing Strategy:** [docs/testing/TESTING_STRATEGY.md](docs/testing/TESTING_STRATEGY.md)
-
-Environment setup (`requirements.txt`, `.venv/`, database initialization, and application modules) begins in **Phases 1–4** as specified in [roadmap.md](roadmap.md).

@@ -456,11 +456,11 @@ All `P13-T01` through `P13-T05` verified with recorded executable evidence.
 - **Prerequisites:** Phase 13 complete (`VERDICT: PASS`).
 
 ### Tasks
-- [ ] `P14-T01`: Write complete reproducible installation & runbook in `README.md` and `docs/SETUP_GUIDE.md` (venv setup, DB initialization, `.env.example`, launching localhost Web Prototype + Streamlit Dashboard).
-- [ ] `P14-T02`: Document API contracts (`docs/API_REFERENCE.md`) and user/admin walkthroughs (`docs/USER_GUIDE.md`).
-- [ ] `P14-T03`: Prepare academic demonstration script & architecture summary (`docs/DEMO_GUIDE.md`) covering LJU evaluation criteria (OOP, Category A + Category B Data Structures, Normalized SQL/ACID, NumPy/Matplotlib/Streamlit, Frontend).
-- [ ] `P14-T04`: Perform final clean-clone verification in a fresh directory/environment to confirm setup instructions work end-to-end.
-- [ ] `P14-T05`: Audit `roadmap.md` completion checklist, commit final verified documentation, push to `origin/main`, and confirm clean working tree.
+- [x] `P14-T01`: Write complete reproducible installation & runbook in `README.md` and `docs/SETUP_GUIDE.md` (venv setup, DB initialization, `.env.example`, launching localhost Web Prototype + Streamlit Dashboard).
+- [x] `P14-T02`: Document API contracts (`docs/API_REFERENCE.md`) and user/admin walkthroughs (`docs/USER_GUIDE.md`).
+- [x] `P14-T03`: Prepare academic demonstration script & architecture summary (`docs/DEMO_GUIDE.md`) covering LJU evaluation criteria (OOP, Category A + Category B Data Structures, Normalized SQL/ACID, NumPy/Matplotlib/Streamlit, Frontend).
+- [x] `P14-T04`: Perform final clean-clone verification in a fresh directory/environment to confirm setup instructions work end-to-end.
+- [x] `P14-T05`: Audit `roadmap.md` completion checklist, commit final verified documentation, push to `origin/main`, and confirm clean working tree.
 
 ### Expected Files & Deliverables
 - `docs/SETUP_GUIDE.md`, `docs/API_REFERENCE.md`, `docs/USER_GUIDE.md`, `docs/DEMO_GUIDE.md`
@@ -477,11 +477,11 @@ All `P14-T01` through `P14-T05` verified.
 
 ## Final Project Completion Checklist (End-of-Semester Gate)
 
-- [ ] All Phases 0–14 tasks completed and verified with executable evidence.
-- [ ] AMTS, BRTS, and Ahmedabad Metro routes, corridors/sections, stops, timetables, fare revisions, and source records accurately documented with clear `data_origin` provenance.
-- [ ] Normalized PostgreSQL/MySQL schema (BCNF/3NF), views, procedures, functions, triggers, and ACID transactions verified (with `commuter`/`admin` roles only).
-- [ ] Python OOP models and all 12 manually implemented Data Structures (Category A engine-integrated + Category B educational demos) tested and documented.
-- [ ] Deterministic Journey Engine, NumPy Analytics (strictly separating measured/scheduled/headway-estimated/synthetic data), Matplotlib charts, and Streamlit Dashboard operational.
-- [ ] HTML5/CSS3/Bootstrap 5/Vanilla JS ES6 interface connected cleanly to localhost-only academic prototype bridge with all baseline security controls and zero prohibited frameworks.
-- [ ] Zero excluded features present anywhere in codebase or UI.
-- [ ] Zero credentials committed; clean Git repository pushed to `https://github.com/jlwebcraft/Routify`.
+- [ ] All Phases 0–14 tasks completed and verified with executable evidence. *(All authorized tasks complete; `P02-T06` intentionally deferred per Phase 2 no-synthetic boundary.)*
+- [x] AMTS, BRTS, and Ahmedabad Metro routes, corridors/sections, stops, timetables, fare revisions, and source records accurately documented with clear `data_origin` provenance.
+- [x] Normalized PostgreSQL/MySQL schema (BCNF/3NF), views, procedures, functions, triggers, and ACID transactions verified (with `commuter`/`admin` roles only).
+- [x] Python OOP models and all 12 manually implemented Data Structures (Category A engine-integrated + Category B educational demos) tested and documented.
+- [x] Deterministic Journey Engine, NumPy Analytics (strictly separating measured/scheduled/headway-estimated/synthetic data), Matplotlib charts, and Streamlit Dashboard operational.
+- [x] HTML5/CSS3/Bootstrap 5/Vanilla JS ES6 interface connected cleanly to localhost-only academic prototype bridge with all baseline security controls and zero prohibited frameworks.
+- [x] Zero excluded features present anywhere in codebase or UI.
+- [x] Zero credentials committed; clean Git repository pushed to `https://github.com/jlwebcraft/Routify`.
