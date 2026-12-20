@@ -831,10 +831,10 @@ class RoutifyAPIHandlers:
             all_stops = self._transport.list_stops(conn)
 
         origin_cands = find_nearby_stop_candidates(
-            origin_loc, all_stops, max_straight_line_m=max_walk_m * 1.15, max_candidates=5
+            origin_loc, all_stops, max_straight_line_m=max_walk_m * 1.15, max_candidates=12
         )
         dest_cands = find_nearby_stop_candidates(
-            dest_loc, all_stops, max_straight_line_m=max_walk_m * 1.15, max_candidates=5
+            dest_loc, all_stops, max_straight_line_m=max_walk_m * 1.15, max_candidates=12
         )
 
         # Resolve genuine pedestrian access & egress distances (never Haversine or 0 m!).
@@ -916,6 +916,7 @@ class RoutifyAPIHandlers:
                     "walk_routing_summary": walk_summary,
                     "recommendations": [],
                     "alternatives": [],
+                    "total_candidates_evaluated": 0,
                     "omitted_categories": list(empty_sel.omitted_categories),
                     "limitations": (
                         "No genuine pedestrian access/egress path was available within the configured walking limit "

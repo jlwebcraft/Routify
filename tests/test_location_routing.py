@@ -500,7 +500,58 @@ class TestLocationPlannerAPIIntegration(unittest.TestCase):
         self.assertEqual(resp.status, 200)
         self.assertEqual(resp.payload["recommendations"], [])
         self.assertEqual(resp.payload["walk_routing_summary"]["origin_candidates_checked"], 0)
+        self.assertEqual(resp.payload["total_candidates_evaluated"], 0)
         self.assertEqual(len(resp.payload["omitted_categories"]), 4)
+
+    def test_barrier_detour_stops_do_not_hide_walkable_candidate_beyond_top_5(self) -> None:
+        # Mimic Ahmedabad Junction (Kalupur): 6 closer Haversine stops across tracks have
+        # >2000m Valhalla detour, while the 7th stop (B1) is genuinely walkable at 460m.
+        tdao = _LocationFixtureTransportDAO()
+        for i in range(6):
+            sid = f"BAR_{i}"
+            tdao.stops[sid] = _stop(sid, f"Blocked {i}", "AMTS", f"23.012{i % 4}", "72.5637", "Z1")
+
+        def barrier_valhalla(_u, body, _h, _t):
+            out = []
+            for src in body["sources"]:
+                row = []
+                for tgt in body["targets"]:
+                    # Make origin -> BAR_* stops detour 2.1 km; real stops (B1, A1, D1) walk 0.46 km
+                    is_dest_call = abs(tgt["lat"] - 23.0381) < 0.001
+                    dist_km = 0.46 if is_dest_call or abs(tgt["lon"] - 72.5635) < 0.0001 else 2.1
+                    row.append({"distance": dist_km, "time": dist_km * 720})
+                out.append(row)
+            return {"sources_to_targets": out}
+
+        cfg = load_app_config(env={}, load_dotenv=False)
+
+        @contextmanager
+        def fake_conn(profile: str):
+            yield _FakeConn()
+
+        h = RoutifyAPIHandlers(
+            cfg,
+            SessionStore(),
+            connection_factory=fake_conn,
+            transport_dao=tdao,
+            fare_dao=_LocationFixtureFareDAO(),
+            pedestrian_router=PedestrianRouter(
+                min_interval_s=0.0,
+                post_fn=barrier_valhalla,
+                local_graph=LocalOsmWalkingGraph(nodes_csv=Path("missing_n.csv"), edges_csv=Path("missing_e.csv")),
+            ),
+        )
+        resp = h.dispatch(APIRequest("POST", "/api/journeys/plan", {}, {
+            "origin_location": {"latitude": 23.0124, "longitude": 72.5637, "label": "Station"},
+            "destination_location": {"latitude": 23.0381, "longitude": 72.5467, "label": "College"},
+            "max_walk_m": 1200,
+            "period_type": "ALL_DAY",
+            "query_date": "2026-06-01",
+        }, None, None, None, None))
+        self.assertEqual(resp.status, 200)
+        self.assertGreaterEqual(resp.payload["walk_routing_summary"]["origin_candidates_checked"], 7)
+        self.assertGreaterEqual(len(resp.payload["recommendations"]), 1)
+        self.assertTrue(any(r["boarding_stop_id"] == "B1" for r in resp.payload["recommendations"]))
 
     def test_external_failures_malformed_valhalla_and_empty_geocoding(self) -> None:
         # Malformed Valhalla cells (bool, string, NaN, negative) must become UNAVAILABLE, never 0 m
